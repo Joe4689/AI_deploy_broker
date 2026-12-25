@@ -32,9 +32,13 @@ def jev_answers(**scores):
     return {"answers": answers, "usage": {"input_tokens": 10, "cost": 0.00001}}
 
 
+def gpt_content(text):
+    return {"choices": [{"finish_reason": "stop", "message": {"content": text}}]}
+
+
 def gpt_answer(*slots, ambiguous=(), finish="stop"):
     content = json.dumps({
-        "slots": [{"slot": slot, "span": span, "value": value} for slot, span, value in slots],
+        **{name: [{"span": span, "value": value} for slot, span, value in slots if slot == name] for name in SLOTS},
         "ambiguous": list(ambiguous),
     })
     return {"choices": [{"finish_reason": finish, "message": {"content": content}}]}
@@ -137,11 +141,10 @@ def test_unusable_jev_answers(body):
 
 @pytest.mark.parametrize("body", [
     {}, {"choices": []}, {"choices": [None]}, gpt_answer(finish="length"), gpt_answer(finish="content_filter"),
-    {"choices": [{"finish_reason": "stop", "message": {"content": None}}]},
-    {"choices": [{"finish_reason": "stop", "message": {"content": "Sure! Here are the slots"}}]},
-    {"choices": [{"finish_reason": "stop", "message": {"content": '{"slots": "none"}'}}]},
-    {"choices": [{"finish_reason": "stop", "message": {"content": '{"slots": [{"slot": "location"}]}'}}]},
-    gpt_answer(("salary", "20", "20")),
+    gpt_content(None), gpt_content("Sure! Here are the slots"), gpt_content("[]"),
+    gpt_content('{"location": []}'),
+    gpt_content(json.dumps({**dict.fromkeys(SLOTS, []), "location": "none"})),
+    gpt_content(json.dumps({**dict.fromkeys(SLOTS, []), "location": [{"span": "a"}]})),
     gpt_answer(*[("location", "a", "a")] * 21),
 ])
 def test_unusable_gpt_answers(body):

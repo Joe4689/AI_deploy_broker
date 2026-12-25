@@ -93,7 +93,7 @@ def main() -> None:
 
     tally = {intent: Counter() for intent in INTENTS}
     exact, wrong = 0, []
-    slot_tally, slot_names = Counter(), {}
+    slot_tally, slot_names, wrong_slots = Counter(), {}, []
     for row, result in read_rows:
         wanted, got = set(row["intents"]), set(result.intents)
         banned = got & set(row.get("not_intents", []))
@@ -110,6 +110,7 @@ def main() -> None:
 
         expected = Counter((name, value) for name, value in row.get("slots", []))
         found = Counter((slot.name, value_text(slot.clean)) for slot in result.slots)
+        slots_before = slot_tally["missed"] + slot_tally["extra"]
         for name, value in expected:
             names = slot_names.setdefault(name, Counter())
             # "*" accepts any value: only the slot itself is checked
@@ -121,6 +122,8 @@ def main() -> None:
             if name not in wanted_names:
                 slot_names.setdefault(name, Counter())["extra"] += 1
                 slot_tally["extra"] += 1
+        if slot_tally["missed"] + slot_tally["extra"] > slots_before:
+            wrong_slots.append((row["text"], expected, found))
 
     counted = sum(bool(row["intents"]) for row, _ in read_rows)
     scored = [(row, result) for row, result in read_rows if row["intents"] and result.intent_scores]
@@ -161,6 +164,10 @@ def main() -> None:
         lines += ["", "## Messages with a wrong intent", "", "| Message | Expected | Read as |", "|---|---|---|"]
         for text, wanted, result in wrong:
             lines.append(f"| {text} | {', '.join(wanted)} | {', '.join(result.intents) or result.abstain_reason} |")
+    if wrong_slots:
+        lines += ["", "## Messages with a wrong slot", "", "| Message | Expected | Read as |", "|---|---|---|"]
+        for text, *sides in wrong_slots:
+            lines.append(" | ".join([f"| {text}", *(", ".join(f"{n} {v}" for n, v in side) or "-" for side in sides)]) + " |")
     report = "\n".join(lines) + "\n"
     print(report)
     if options.out:

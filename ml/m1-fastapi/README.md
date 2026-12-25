@@ -18,7 +18,7 @@ uvicorn app.main:app --reload --port 8000
 - Tests: `pytest -q`
 
 Without `python3-venv`, create the environment with [uv](https://docs.astral.sh/uv/) instead:
-`uv venv .venv && VIRTUAL_ENV=.venv uv pip install -r requirements.txt`.
+`uv venv .venv && uv pip install -r requirements.txt`.
 
 ## Service token
 
@@ -63,6 +63,8 @@ This reads 245 invented messages with known answers ([`eval/messages.jsonl`](eva
 providers chosen in the environment, and reports results per intent and slot, time and cost. With hosted
 models it spends credit, so it is never part of the automatic tests. It stops at $0.05 unless `--max-cost` says
 otherwise, and `--every 5` reads only every fifth message.
+
+The last results are in [`eval/results.md`](eval/results.md).
 
 ## Code
 

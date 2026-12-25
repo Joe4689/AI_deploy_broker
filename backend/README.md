@@ -94,7 +94,7 @@ BrokerIQ optionally connects to the M1 FastAPI service (`ml/m1-fastapi/`) to ext
   1. Log an inbound client message via `POST /api/v1/leads/:id/activities` (`type: "WHATSAPP"`, `direction: "INBOUND"`, `content`). The backend persists a `MessageAnalysis` row and calls M1 inline (with a cron retry for `PENDING` rows).
   2. Review unresolved suggestions via `GET /api/v1/leads/:id/ai-suggestions` (assignee or their team leader). Abstained analyses return `suggestions: []` with `needsReview: true`.
   3. Confirm selected fields via `POST /api/v1/leads/:id/ai-suggestions/:analysisId/apply` (assignee only) or mark reviewed/ignored via `POST /api/v1/leads/:id/ai-suggestions/:analysisId/dismiss`.
-- **Demo:** `npm run demo` automatically starts M1 when `ml/m1-fastapi/.venv/bin/python` exists (wiring `M1_URL` and a per-run `M1_API_TOKEN`); otherwise it runs the API with AI suggestions off.
+- **Demo:** `npm run demo` automatically starts M1 when `ml/m1-fastapi/.venv` exists (wiring `M1_URL` and a per-run `M1_API_TOKEN`); otherwise it runs the API with AI suggestions off.
 
 ## API & Documentation
 

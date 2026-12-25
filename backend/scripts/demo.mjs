@@ -22,7 +22,10 @@ const EmbeddedPostgres = EmbeddedPostgresPkg.default ?? EmbeddedPostgresPkg;
 const backendDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repoDir = join(backendDir, '..');
 const m1Dir = join(repoDir, 'ml', 'm1-fastapi');
-const m1Python = join(m1Dir, '.venv', 'bin', 'python');
+const m1Python =
+  process.platform === 'win32'
+    ? join(m1Dir, '.venv', 'Scripts', 'python.exe')
+    : join(m1Dir, '.venv', 'bin', 'python');
 const m1EnvFile = join(m1Dir, '.env');
 const apiPort = Number(process.env.PORT ?? 3000);
 

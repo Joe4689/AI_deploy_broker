@@ -46,7 +46,7 @@
 {"text": "How far is it from the airport?", "intents": ["location_question"]}
 {"text": "إيه الخدمات اللي جنبه؟ مدارس ومستشفيات؟", "intents": ["location_question"]}
 {"text": "Is it close to the ring road?", "intents": ["location_question"]}
-{"text": "هو في التجمع الأول ولا الخامس؟", "intents": ["location_question"]}
+{"text": "هو في التجمع الأول ولا الخامس؟", "intents": ["location_question"], "slots": [["location", "*"]]}
 {"text": "ابعتلي المكان على الخريطة", "intents": ["location_question"]}
 {"text": "بتقبلوا تقسيط ولا كاش بس؟", "intents": ["financing"], "slots": [["payment_type", "installments"], ["payment_type", "cash"]]}
 {"text": "التقسيط على كام سنة؟", "intents": ["financing"], "slots": [["payment_type", "installments"]]}

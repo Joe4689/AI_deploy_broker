@@ -544,8 +544,8 @@ Each milestone is one pull request, shown to the owner before the next begins.
 **2. Models**
 - [x] Jev and GPT providers, with fake-server tests
 - [x] Backend sends the client's and broker's names as `redact_terms`
-- [ ] Live check, data-retention check and quality report on invented messages
-- [ ] Needs from the owner: an OpenRouter key with a spending limit
+- [x] Live check, data-retention check and [quality report](../../ml/m1-fastapi/eval/results.md) on invented messages
+- [x] Needs from the owner: an OpenRouter key with a spending limit
 
 **3. Scoring**
 - [ ] Score rules with the worked examples as tests

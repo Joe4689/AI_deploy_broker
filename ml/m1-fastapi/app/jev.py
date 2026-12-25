@@ -7,7 +7,7 @@ from .schemas import INTENTS
 
 MODEL = "typesafe/jev-1.16"
 # Raise this when a question changes: stored readings keep the version that made them
-QUESTIONS_VERSION = "q1"
+QUESTIONS_VERSION = "q2"
 THRESHOLD = 0.70
 
 # What counts as yes, and what is often confused with it. From the project's labelling guide.
@@ -18,11 +18,11 @@ _QUESTIONS: dict[str, tuple[str, str]] = {
     ),
     "price_inquiry": (
         "asks for an amount: a price, rent, down payment or installment value. Example: بكام؟",
-        "states their own budget, asks how payment works, or asks for a discount",
+        "states their own budget, asks how payment works, asks for a discount, or reminds the broker of a promised price",
     ),
     "availability": (
-        "asks if a specific unit, phase or offer is still available. Example: لسه متاحة؟",
-        "asks for a property in general",
+        "asks if a unit is still available or already sold, or if a project still has units. Example: لسه متاحة؟",
+        "describes the property they want, or asks about a unit's details",
     ),
     "unit_details_inquiry": (
         "asks about a unit's floor, view, size, finishing, delivery date, layout or photos. Example: الدور الكام؟",
@@ -58,7 +58,8 @@ _QUESTIONS: dict[str, tuple[str, str]] = {
         "is interested but is still asking questions",
     ),
     "follow_up": (
-        "asks again about something they already requested or were promised. Example: فين الصور اللي قلت عليها؟",
+        "asks again about, or is still waiting for, something they requested or were promised. "
+        "Example: فين الصور اللي قلت عليها؟",
         "asks for something for the first time",
     ),
     "price_objection": (
@@ -66,7 +67,8 @@ _QUESTIONS: dict[str, tuple[str, str]] = {
         "says it is not expensive, or asks for a discount",
     ),
     "product_or_location_mismatch": (
-        "rejects the offered unit, area, size or compound because it does not suit them. Example: المنطقة مش مناسبة",
+        "dislikes or rejects something about the offer other than its price, such as the area, size, design or compound. "
+        "Example: المنطقة مش مناسبة",
         "rejects only the price, or is not looking for any property",
     ),
     "decision_maker_blocker": (
@@ -82,7 +84,7 @@ _QUESTIONS: dict[str, tuple[str, str]] = {
         "moves only a visit or a call, or delays without any time",
     ),
     "passive_brush_off": (
-        "delays vaguely, with no person and no time. Example: هفكر وأرد عليك",
+        "politely avoids an answer or delays vaguely, with no person and no time. Example: هفكر وأرد عليك",
         "names a person to ask or a time to return, or clearly says no",
     ),
     "not_interested": (
