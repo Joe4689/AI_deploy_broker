@@ -7,7 +7,10 @@ from .amounts import LARGEST_M_AS_MILLION, find_amounts
 from .providers import Context, IntentResult, SlotResult
 from .schemas import INTENTS, Slot
 from .text import fold
-from .vocabulary import LOCATIONS, PAYMENT_TYPES, PROJECTS, PROPERTY_TYPES, lookup, written_currency, written_period
+from .vocabulary import (
+    FEATURES, FLOORS, LOCATIONS, PAYMENT_TYPES, PROJECTS, PROPERTY_TYPES, PURPOSES, lookup, lookup_all,
+    written_currency, written_period,
+)
 
 # --- Intents -----------------------------------------------------------------------------------
 
@@ -81,6 +84,12 @@ class KeywordIntentProvider:
 # --- Slots ------------------------------------------------------------------------------------
 
 _BEDROOMS = re.compile(r"(?<!\d)(\d{1,3})\s*(?:bed(?:room)?s?|br|rooms?|غرف|اوض)(?![a-z])")
+# Counts and their Arabic dual. "على 7 سنين" is the length of a plan, and "بعد سنتين" is not
+_COUNTS = {
+    "bathrooms": (re.compile(r"(?<!\d)(\d)\s*(?:حمام(?!\s*سباح)|bath(?:room)?s?(?![a-z]))|(حمامين)"), None),
+    "levels": (re.compile(r"(?<!\d)(\d)\s*(?:ادوار|levels|stor(?:ey|ie)s?|floors)(?![a-z])|(?<!\w)(دورين)"), None),
+    "plan_years": (re.compile(r"(?:علي|over)\s*(\d{1,2})\s*(?:سنين|سنوات|سنه|سنة|years?)|علي\s+(سنتين)"), "years"),
+}
 _AREA = re.compile(
     r"(?<![\d.,])(?:(\d{2,4})\s*(?:-|to|ل)\s*)?(\d{2,4})\s*(?:m2|sqm|met(?:er|re)s?|متر|م(?!\w)|m(?![a-z]))"
 )
@@ -103,7 +112,7 @@ _SMALLEST_BARE_AMOUNT = 10_000
 
 class RuleSlotProvider:
     name = "rules"
-    version = "rules-2.2.0"
+    version = "rules-2.3.0"
 
     def extract(self, context: Context, current: str, timestamp: str | None) -> SlotResult:
         text = fold(current)
@@ -116,6 +125,16 @@ class RuleSlotProvider:
             if found := lookup(words, current):
                 clean, start, end = found
                 slots.append(Slot(name=name, raw=current[start:end], clean=clean, confidence=confidence, source="rule"))
+
+        for name, words in (("features", FEATURES), ("floor", FLOORS), ("purpose", PURPOSES)):
+            for clean, start, end in lookup_all(words, current):
+                slots.append(Slot(name=name, raw=current[start:end], clean=clean, confidence=0.84, source="rule"))
+
+        for name, (pattern, unit) in _COUNTS.items():
+            if count := pattern.search(text):
+                raw = current[count.start() : count.end()]
+                clean = int(count[1]) if count[1] else 2
+                slots.append(Slot(name=name, raw=raw, clean=clean, unit=unit, confidence=0.84, source="rule"))
 
         bedroom = _BEDROOMS.search(text)
         if bedroom:

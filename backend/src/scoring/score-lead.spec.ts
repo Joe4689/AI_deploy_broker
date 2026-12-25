@@ -138,9 +138,23 @@ describe('scoreLead', () => {
     });
 
     it('ignores details with no points, such as a meeting time', () => {
-      expect(score([message(0, ['other'], ['meeting_datetime'])]).score).toBe(
-        50,
-      );
+      expect(
+        score([
+          message(
+            0,
+            ['other'],
+            [
+              'meeting_datetime',
+              'features',
+              'floor',
+              'levels',
+              'bathrooms',
+              'plan_years',
+              'purpose',
+            ],
+          ),
+        ]).score,
+      ).toBe(50);
     });
   });
 

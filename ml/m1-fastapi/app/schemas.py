@@ -20,6 +20,8 @@ SLOTS = [
     "location", "project", "property_type", "total_price", "down_payment",
     "monthly_installment", "bedrooms", "area_m2", "currency", "finishing",
     "payment_type", "delivery_date", "meeting_datetime",
+    # Added after reading what clients say in the labelled chats: docs/adr/0008
+    "features", "floor", "levels", "bathrooms", "plan_years", "purpose",
 ]
 # How often a "monthly_installment" is paid. The slot keeps its thesis name
 Period = Literal["monthly", "quarterly", "semi_annual", "yearly"]

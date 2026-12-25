@@ -31,9 +31,9 @@ def test_healthz():
     assert response.json()["feature"] == "message-understanding"
 
 
-def test_there_are_24_intents_and_13_slots():
+def test_there_are_24_intents_and_19_slots():
     assert len(INTENTS) == len(set(INTENTS)) == 24
-    assert len(SLOTS) == len(set(SLOTS)) == 13
+    assert len(SLOTS) == len(set(SLOTS)) == 19
 
 
 def test_analyze_extracts_multi_intent_and_slots():

@@ -62,6 +62,21 @@ describe('toChatDetails', () => {
     ]);
   });
 
+  it('adds up the features of every message', () => {
+    const feature = (clean: string) => ({ name: 'features' as const, clean });
+    const details = toChatDetails([
+      message('1', 9, [feature('garden'), feature('roof')]),
+      message('2', 10, [feature('pool'), feature('garden')]),
+    ]);
+    expect(details.map(({ value, activityId }) => [value, activityId])).toEqual(
+      [
+        ['pool', '2'],
+        ['garden', '2'],
+        ['roof', '1'],
+      ],
+    );
+  });
+
   it('keeps ranges, units and the installment period', () => {
     const range = { min: 3_000_000, max: 5_000_000 };
     const details = toChatDetails([

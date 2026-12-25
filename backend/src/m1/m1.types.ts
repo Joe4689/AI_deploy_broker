@@ -59,6 +59,12 @@ export const M1_SLOT_NAMES = [
   'payment_type',
   'delivery_date',
   'meeting_datetime',
+  'features',
+  'floor',
+  'levels',
+  'bathrooms',
+  'plan_years',
+  'purpose',
 ] as const;
 
 export type M1SlotName = (typeof M1_SLOT_NAMES)[number];

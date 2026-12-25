@@ -11,3 +11,4 @@ Short records of decisions that are costly to reverse. To change one, add a new 
 | [5](0005-score-rules.md) | Points formula where interest fades and rejections stay | Accepted by the owner, 2026-12-25 |
 | [6](0006-demo-data-and-privacy.md) | Only invented chats go to outside models | Accepted by the owner, 2026-12-25 |
 | [7](0007-editable-points.md) | Each team leader edits their team's points from the site | Accepted by the owner, 2026-12-25 |
+| [8](0008-six-new-slots.md) | Six new slots, with no points | Accepted by the owner, 2026-12-25 |

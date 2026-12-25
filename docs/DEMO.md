@@ -47,7 +47,7 @@ Swagger UI : http://localhost:3000/api/docs
 Password   : Demo-xxxxxxxx   (all seeded users)
 Brokers    : broker1.cairo@brokeriq.com, broker2.cairo@brokeriq.com
 Team leader: leader.cairo@brokeriq.com
-AI suggestions: on (M1 at http://127.0.0.1:<port>, read by jev-1.16+q2 and gpt-6-luna+p4)
+AI suggestions: on (M1 at http://127.0.0.1:<port>, read by jev-1.16+q2 and gpt-6-luna+p5)
 ```
 
 `DEMO_PASSWORD=YourChoice npm run demo` picks the password. Ctrl+C stops everything and deletes
@@ -81,8 +81,8 @@ Open http://localhost:5173 and sign in with a seeded user and the printed passwo
    detected intents and an **AI suggestion** (villa · Sheikh Zayed · max budget 9M). Press **Apply**: the lead's
    profile updates (the header budget changes).
    Open the lead from **Leads** to see **What he's looking for**: every detail read from the chat, with the client's
-   own words. **See more** opens the rest: project, bedrooms, unit size, finishing, down payment, installment with
-   its period, currency and meeting time.
+   own words. **See more** opens the rest, from the project and the extras (garden, pool) to the installment with
+   its period.
 6. **The points, as the team leader** (`leader.cairo@brokeriq.com`). **Score points** in the menu lists the points
    of each intent and detail. Change one, for example **Not interested** from -30 to -50, and save. Then press
    **Score leads** in **Team leads**: the scores change, and messages that were already read are not read again.

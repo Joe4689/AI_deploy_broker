@@ -5,7 +5,7 @@ export class ScoringProvidersDto {
   @ApiProperty({ example: 'jev-1.16+q2' })
   intents!: string;
 
-  @ApiProperty({ example: 'gpt-6-luna+p4' })
+  @ApiProperty({ example: 'gpt-6-luna+p5' })
   slots!: string;
 }
 

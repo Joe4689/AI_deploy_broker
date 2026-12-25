@@ -61,6 +61,13 @@ describe("What he's looking for", () => {
       detail('monthly_installment', 90_000, { unit: 'EGP', period: 'quarterly' }),
       detail('currency', 'EGP'),
       detail('meeting_datetime', '2026-12-26T17:00'),
+      detail('features', 'garden'),
+      detail('features', 'pool', { words: 'بسين' }),
+      detail('floor', 'ground'),
+      detail('levels', 2),
+      detail('bathrooms', 4),
+      detail('plan_years', { min: 7, max: 8 }, { unit: 'years' }),
+      detail('purpose', 'rent_out'),
     ]);
     expect(rowOf(box, 'Budget')).toHaveTextContent('In the chat: \u2068EGP 12M\u2069');
     expect(rowOf(box, 'Budget')).toHaveTextContent('12 مليون');
@@ -70,7 +77,7 @@ describe("What he's looking for", () => {
     expect(rowOf(box, 'Delivery')).toHaveTextContent('Ready now');
     expect(box.queryByText('Bedrooms')).toBeNull();
 
-    fireEvent.click(box.getByRole('button', { name: 'See more · 8 found' }));
+    fireEvent.click(box.getByRole('button', { name: 'See more · 14 found' }));
     expect(rowOf(box, 'Project')).toHaveTextContent('O West');
     expect(rowOf(box, 'Bedrooms')).toHaveTextContent('5');
     expect(rowOf(box, 'Unit size')).toHaveTextContent('180 m² – 200 m²');
@@ -79,6 +86,13 @@ describe("What he's looking for", () => {
     expect(rowOf(box, 'Installment')).toHaveTextContent(/EGP 90K.* every 3 months/);
     expect(rowOf(box, 'Currency')).toHaveTextContent('EGP');
     expect(rowOf(box, 'Meeting time')).toHaveTextContent('Sat 26 Dec · 5:00 PM');
+
+    expect(rowOf(box, 'Extras')).toHaveTextContent(/Garden.*Pool/);
+    expect(rowOf(box, 'Floor')).toHaveTextContent('Ground');
+    expect(rowOf(box, 'Levels in the unit')).toHaveTextContent('2');
+    expect(rowOf(box, 'Bathrooms')).toHaveTextContent('4');
+    expect(rowOf(box, 'Payment plan')).toHaveTextContent(/7 – 8.* years/);
+    expect(rowOf(box, 'Purpose')).toHaveTextContent('To rent out');
 
     fireEvent.click(box.getByRole('button', { name: 'See less' }));
     expect(box.queryByText('Bedrooms')).toBeNull();
@@ -105,8 +119,9 @@ describe("What he's looking for", () => {
   });
 
   it('speaks Arabic', async () => {
-    const box = await openBox([detail('monthly_installment', 90_000, { unit: 'EGP', period: 'monthly' })], 'ar');
+    const box = await openBox([detail('monthly_installment', 90_000, { unit: 'EGP', period: 'monthly' }), detail('plan_years', 8, { unit: 'years' })], 'ar');
     fireEvent.click(box.getByRole('button', { name: /أكتر/ }));
     expect(rowOf(box, 'القسط')).toHaveTextContent(/٩٠ ألف ج\.م.* كل شهر/);
+    expect(rowOf(box, 'مدة التقسيط')).toHaveTextContent(/٨.* سنين/);
   });
 });

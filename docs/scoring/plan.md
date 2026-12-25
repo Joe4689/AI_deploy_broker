@@ -51,7 +51,7 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 | M1 reads a client message the moment it is logged | It is read on the next press. AI suggestions appear then |
 | A 5-minute job retries failed readings by itself | The next press retries them. The job is removed |
 | M1 falls back to a keyword list when a model fails | No silent fallback: the message stays unread and is retried |
-| M1 knows 10 intents and 11 slots | 24 intents and 13 slots |
+| M1 knows 10 intents and 11 slots | 24 intents and 13 slots, then 19 ([decision 8](../adr/0008-six-new-slots.md)) |
 | M1 has its own WhatsApp demo endpoint | Removed. It is unused, and it would call paid models outside a run |
 | Sample leads carry invented scores | Sample leads start with no score |
 

@@ -20,8 +20,18 @@ How to read this:
   over the 63 messages that have slots and 6 that do not. The prompt was fixed earlier using mistakes on 53 of
   them, so 94% is mostly on messages the prompt was tuned with. The other 10 were added with this version, and all
   of their 23 slots were right.
+- **Six slots were added after that run** (`p5`, [decision 8](../../../docs/adr/0008-six-new-slots.md)). To stay in the
+  test budget, `p5` was tried only on the messages about them, listed below. The table above is still `p4`.
 - The same message can get a slightly different answer on another run.
-- The intent numbers are from the 245 messages that existed then. The word list has the same 25% on all 255.
+- The intent numbers are from the 245 messages that existed then. The word list gets 26% on all 265.
+
+## The six new slots
+
+`p5` read 23 messages: 17 that hold one of the new slots, and 6 that do not or that refuse one. All 56 expected
+details were right. Two refused details were read as wanted ("بلاش دور أرضي ومش عايز جنينة"). A rule in the prompt
+now covers that, and 5 messages were read again, 4 of them with a refusal: all right.
+
+The word list finds 109 of 143 details (76%) on the whole set, which now has 265 messages.
 
 ## The project's slot prompt, as written and as used
 

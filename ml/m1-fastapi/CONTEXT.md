@@ -35,7 +35,7 @@ and decides what to do with it. How to run it is in the [README](README.md).
   "intent_provider": "keywords",
   "intent_provider_version": "keywords-2.0.0",
   "calibration_version": "none",
-  "model_version": "rules-2.2.0",
+  "model_version": "rules-2.3.0",
   "normalizer_version": "normalizer-2.0.0",
   "trace_id": "tr_abc123"
 }

@@ -118,7 +118,25 @@ export const SLOT_DETAIL: Record<SlotKey, ChatDetailName> = {
 };
 
 /** The details that have no slot of their own, in the order the broker sees them. */
-export const MORE_DETAILS = ['project', 'bedrooms', 'area_m2', 'finishing', 'down_payment', 'monthly_installment', 'currency', 'meeting_datetime'] as const satisfies ChatDetailName[];
+export const MORE_DETAILS = [
+  'project',
+  'purpose',
+  'bedrooms',
+  'bathrooms',
+  'area_m2',
+  'levels',
+  'floor',
+  'features',
+  'finishing',
+  'down_payment',
+  'monthly_installment',
+  'plan_years',
+  'currency',
+  'meeting_datetime',
+] as const satisfies ChatDetailName[];
+
+const CODED_DETAILS: ReadonlySet<ChatDetailName> = new Set<ChatDetailName>(['finishing', 'payment_type', 'features', 'floor', 'purpose']);
+const PLAIN_COUNTS: ReadonlySet<ChatDetailName> = new Set<ChatDetailName>(['bedrooms', 'bathrooms', 'levels', 'floor', 'plan_years']);
 
 function money(ctx: DescribeCtx, amount: number, currency: string | null): string {
   // The short form rounds, so it is only for amounts it shows exactly
@@ -143,16 +161,17 @@ export function chatDetailText(ctx: DescribeCtx, { name, value, unit, period }: 
     const area = name === 'location' ? toAreaKey(value) : null;
     if (area) return ctx.t(`area.${area}`);
     if (name === 'property_type') return ctx.t(`propertyKind.${value}`);
-    if (name === 'finishing' || name === 'payment_type') return ctx.t(`chatDetail.${name}.${value}`);
+    if (CODED_DETAILS.has(name)) return ctx.t(`chatDetail.${name}.${value}`);
     if (name === 'delivery_date' && value === 'immediate') return ctx.t('chatDetail.immediate');
     return name === 'delivery_date' || name === 'meeting_datetime' ? dateText(ctx, value) : value;
   }
   const one = (n: number) => {
     if (unit === '%') return ctx.fmt.percent(n / 100);
     if (name === 'area_m2') return ctx.fmt.area(n);
-    return name === 'bedrooms' ? ctx.fmt.number(n) : money(ctx, n, unit);
+    return PLAIN_COUNTS.has(name) ? ctx.fmt.number(n) : money(ctx, n, unit);
   };
   const text = typeof value === 'number' ? one(value) : `${one(value.min)} – ${one(value.max)}`;
+  if (name === 'plan_years') return ctx.t('chatDetail.years', { count: typeof value === 'number' ? value : value.max, n: isolate(text) });
   return period ? ctx.t(`chatDetail.period.${period}`, { amount: isolate(text) }) : isolate(text);
 }
 

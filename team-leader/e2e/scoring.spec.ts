@@ -23,7 +23,7 @@ test('a broker logs a client message, presses Score leads and sees why', async (
 
   await page.goto('/chats/clh1cairo0001000000000011');
   await page.getByRole('button', { name: 'Log client message' }).click();
-  await page.getByPlaceholder('Paste or type what the client sent…').fill('عايز اعاين الشقة بكرة، ميزانيتي 9 مليون، 3 اوض والقسط 90 الف ربع سنوي');
+  await page.getByPlaceholder('Paste or type what the client sent…').fill('عايز اعاين الشقة بكرة، ميزانيتي 9 مليون، 3 اوض والقسط 90 الف ربع سنوي، وعايز جنينة');
   await page.getByRole('button', { name: 'Log message' }).click();
   await expect(page.getByText('It is read the next time leads are scored.')).toBeVisible();
 
@@ -47,6 +47,7 @@ test('a broker logs a client message, presses Score leads and sees why', async (
   await box.getByRole('button', { name: /^See more/ }).click();
   await expect(box.getByRole('listitem').filter({ hasText: 'Bedrooms' })).toContainText('3');
   await expect(box.getByRole('listitem').filter({ hasText: 'Installment' }).last()).toContainText('every 3 months');
+  await expect(box.getByRole('listitem').filter({ hasText: 'Extras' })).toContainText('Garden');
 });
 
 test("a team leader scores the team, then changes the team's points", async ({ page }) => {

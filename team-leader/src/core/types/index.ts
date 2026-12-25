@@ -141,7 +141,13 @@ export type ChatDetailName =
   | 'finishing'
   | 'payment_type'
   | 'delivery_date'
-  | 'meeting_datetime';
+  | 'meeting_datetime'
+  | 'features'
+  | 'floor'
+  | 'levels'
+  | 'bathrooms'
+  | 'plan_years'
+  | 'purpose';
 
 export type InstallmentPeriod = 'monthly' | 'quarterly' | 'semi_annual' | 'yearly';
 
@@ -149,7 +155,7 @@ export type InstallmentPeriod = 'monthly' | 'quarterly' | 'semi_annual' | 'yearl
 export interface ChatDetail {
   name: ChatDetailName;
   value: string | number | { min: number; max: number };
-  /** A currency code, "m2" or "%". */
+  /** A currency code, "m2", "years" or "%". */
   unit: string | null;
   period?: InstallmentPeriod;
   /** The client's own words. */

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
 from .text import fold
 
@@ -33,6 +34,35 @@ PAYMENT_TYPES = {
     "تقسيط": "installments", "installment": "installments",
     "ريسيل": "resale", "resale": "resale",
 }
+# "البحري" is north-facing, and "البحر" inside it is the sea
+FEATURES = {
+    "جنينة": "garden", "حديقة": "garden", "garden": "garden",
+    "بسين": "pool", "بيسين": "pool", "حمام سباحة": "pool", "pool": "pool",
+    "روف": "roof", "roof": "roof",
+    "تراس": "terrace", "تيراس": "terrace", "بلكونة": "terrace", "terrace": "terrace", "balcony": "terrace",
+    "شايف البحر": "sea_view", "شايفة البحر": "sea_view", "على البحر": "sea_view", "sea view": "sea_view",
+    "فيو مفتوح": "open_view", "open view": "open_view",
+    "واجهة": "street_front", "شارع رئيسي": "street_front", "الشارع الرئيسي": "street_front",
+    "main street": "street_front",
+    "بحري": "north_facing", "البحري": "north_facing", "على البحري": "north_facing", "north facing": "north_facing",
+    "جراج": "parking", "garage": "parking", "parking": "parking",
+    "أسانسير": "elevator", "elevator": "elevator",
+}
+FLOORS: dict[str, str | int] = {
+    "أرضي": "ground", "ground": "ground", "متكرر": "typical", "typical": "typical",
+    "آخر دور": "last", "الدور الأخير": "last", "last floor": "last", "top floor": "last",
+    "الدور الأول": 1, "دور أول": 1, "first floor": 1, "1st": 1,
+    "الدور التاني": 2, "دور تاني": 2, "second floor": 2, "2nd": 2,
+    "الدور التالت": 3, "دور تالت": 3, "third floor": 3, "3rd": 3,
+    "الدور الرابع": 4, "دور رابع": 4, "fourth floor": 4, "4th": 4,
+    "الدور الخامس": 5, "دور خامس": 5, "fifth floor": 5, "5th": 5,
+}
+PURPOSES = {
+    "أسكن": "live", "للسكن": "live", "نسكن": "live", "to live in": "live",
+    "أأجرها": "rent_out", "أأجره": "rent_out", "هأجرها": "rent_out", "rent it out": "rent_out",
+    "للاستثمار": "invest", "أستثمر": "invest", "as an investment": "invest", "to invest": "invest",
+    "هفتح": "business", "لشركتي": "business", "for my business": "business",
+}
 # The backend turns these codes into the area names of a lead (suggestions.mapper.ts)
 LOCATIONS = {
     "التجمع": "loc_tagamoa", "tagamoa": "loc_tagamoa", "fifth settlement": "loc_tagamoa",
@@ -52,16 +82,27 @@ _CURRENCIES = {
 CURRENCIES = tuple(_CURRENCIES)
 
 
-def lookup(words: dict[str, str], text: str) -> tuple[str, int, int] | None:
+def lookup(words: dict[str, Any], text: str) -> tuple[Any, int, int] | None:
     """The value and position of the longest known word in a text, or None. "فيلا مستقلة" wins over "فيلا"."""
     folded = fold(text)
-    best: tuple[str, int, int] | None = None
+    best: tuple[Any, int, int] | None = None
     for word, value in words.items():
         needle = re.escape(fold(word))
         found = re.search(rf"(?<![a-z]){needle}s?(?![a-z])" if word.isascii() else needle, folded)
         if found and (best is None or found.end() - found.start() > best[2] - best[1]):
             best = value, found.start(), found.end()
     return best
+
+
+def lookup_all(words: dict[str, Any], text: str) -> list[tuple[Any, int, int]]:
+    """Every known word in a text, in order. A word inside a longer one does not count."""
+    found = []
+    while match := lookup(words, text):
+        value, start, end = match
+        if value not in [known for known, _, _ in found]:
+            found.append(match)
+        text = f"{text[:start]}{'|' * (end - start)}{text[end:]}"
+    return sorted(found, key=lambda item: item[1])
 
 
 def written_currency(text: str) -> tuple[str, int, int] | None:

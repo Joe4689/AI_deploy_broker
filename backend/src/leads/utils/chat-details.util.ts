@@ -11,6 +11,9 @@ export interface ReadMessage {
   activity: { occurredAt: Date };
 }
 
+// "And a pool too" adds to the garden asked for earlier. In any other slot the newest message replaces the old ones
+const ADDS_UP: ReadonlySet<M1SlotName> = new Set<M1SlotName>(['features']);
+
 /**
  * What the client is looking for now: for each slot, the values of the newest message that mentions it.
  * A message can hold several, as in "Zayed or October".
@@ -28,8 +31,15 @@ export function toChatDetails(messages: ReadMessage[]): ChatDetailDto[] {
       fromMessage.set(slot.name, [...values, detail]);
     }
     for (const [name, values] of fromMessage) {
-      if (!details.has(name)) {
+      const newer = details.get(name);
+      if (!newer) {
         details.set(name, values);
+      } else if (ADDS_UP.has(name)) {
+        const known = new Set(newer.map(({ value }) => value));
+        details.set(name, [
+          ...newer,
+          ...values.filter(({ value }) => !known.has(value)),
+        ]);
       }
     }
   }
