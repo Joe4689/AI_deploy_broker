@@ -7,7 +7,7 @@ import { THESIS_POINTS } from '../src/scoring/scoring-points';
 import { startBackend, TestBackend } from './start-backend';
 
 const CAIRO = 'brk-cairo-prime-1';
-const ALEX = 'brk-alex-coast-1';
+const ALEX = 'brk-alex-estates-1';
 const LEAD_1 = 'clh1score000000000000001';
 const LEAD_2 = 'clh1score000000000000002';
 const LEAD_3 = 'clh1score000000000000003';
@@ -181,6 +181,7 @@ describe('Lead scoring (Integration)', () => {
     await query(`DELETE FROM leads WHERE id LIKE 'clh1score%'`);
     await query(`DELETE FROM scoring_runs`);
     await query(`DELETE FROM scoring_rules`);
+    await query(`DELETE FROM ai_calls`);
   });
 
   afterAll(async () => {
@@ -235,6 +236,7 @@ describe('Lead scoring (Integration)', () => {
       expect(body.items[0]).toMatchObject({
         id: LEAD_1,
         score: 100,
+        lastClientMessageAt: logged.body.occurredAt,
         scoring: {
           state: 'SCORED',
           score: 100,
@@ -623,6 +625,97 @@ describe('Lead scoring (Integration)', () => {
       expect(await alex.scoringRules.count()).toBe(0);
       expect(await alex.scoringRun.count()).toBe(0);
       expect(await alex.leadScore.count()).toBe(0);
+    });
+  });
+
+  describe('the cost of paid calls', () => {
+    const JEV = 'typesafe/jev-1.16';
+    const GPT = 'openai/gpt-6-luna';
+    const costs = (from: string, to = from, token = leader) =>
+      api(token, 'get', `/ai-costs?from=${from}&to=${to}`);
+    const today = () =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format();
+    const addCall = (calledAt: string, costUsd: number, brokerage = CAIRO) =>
+      query(
+        `INSERT INTO ai_calls (id, "brokerageId", model, "costUsd", "calledAt")
+         VALUES (gen_random_uuid(), $1, $2, $3, $4)`,
+        [brokerage, JEV, costUsd, calledAt],
+      );
+
+    it('is saved for messages that were read and for messages that failed', async () => {
+      await addLead(LEAD_1);
+      await addMessages(LEAD_1, ['price_inquiry', 'negotiation']);
+      m1.respond = (text, res) =>
+        text === 'negotiation'
+          ? FakeM1.send(res, 504, {
+              detail: 'provider_timeout',
+              paid_calls: [
+                { model: JEV, cost_usd: 0.00002 },
+                { model: GPT, cost_usd: null },
+              ],
+            })
+          : FakeM1.send(res, 200, {
+              ...FakeM1.read(text),
+              paid_calls: [
+                { model: JEV, cost_usd: 0.00003 },
+                { model: GPT, cost_usd: 0.0002 },
+              ],
+            });
+      expect((await press(broker1)).messages).toMatchObject({
+        read: 1,
+        failed: 1,
+      });
+
+      // The failed message is tried twice in one run
+      const { body } = await costs(today()).expect(200);
+      expect(body.total.costUsd).toBeCloseTo(0.00027, 8);
+      expect(body).toMatchObject({
+        total: { calls: 6, callsWithoutCost: 2 },
+        models: [
+          { model: GPT, calls: 3, callsWithoutCost: 2 },
+          { model: JEV, calls: 3, callsWithoutCost: 0 },
+        ],
+        days: [{ date: today(), calls: 6 }],
+      });
+    });
+
+    it('counts whole days in Cairo, for one brokerage', async () => {
+      await addCall('2026-12-23T21:59:59Z', 1); // 23 December, 23:59 in Cairo
+      await addCall('2026-12-23T22:00:00Z', 2); // midnight
+      await addCall('2026-12-25T21:59:59Z', 4);
+      await addCall('2026-12-25T22:00:00Z', 8);
+      await addCall('2026-12-24T12:00:00Z', 16, ALEX);
+
+      const { body } = await costs('2026-12-24', '2026-12-25').expect(200);
+      expect(body.total).toEqual({ costUsd: 6, calls: 2, callsWithoutCost: 0 });
+      expect(body.days).toMatchObject([
+        { date: '2026-12-24', costUsd: 2 },
+        { date: '2026-12-25', costUsd: 4 },
+      ]);
+      expect(
+        (await costs('2026-12-01', '2026-12-31', alexLeader)).body.total,
+      ).toMatchObject({ costUsd: 16, calls: 1 });
+      expect((await costs('2026-11-01').expect(200)).body).toEqual({
+        total: { costUsd: 0, calls: 0, callsWithoutCost: 0 },
+        models: [],
+        days: [],
+      });
+    });
+
+    it('is only for team leaders, and needs two real dates in order', async () => {
+      await costs('2026-12-24', '2026-12-25', broker1).expect(403);
+      await costs('2026-12-25', '2026-12-24').expect(400);
+      await costs('2026-02-30', '2026-12-24').expect(400);
+      await api(leader, 'get', '/ai-costs').expect(400);
+    });
+
+    it('cannot be changed or deleted by the application', async () => {
+      await addCall('2026-12-24T12:00:00Z', 1);
+      const { aiCall } = backend.app.get(PrismaService).withTenant(CAIRO);
+      await expect(aiCall.updateMany({ data: { costUsd: 0 } })).rejects.toThrow(
+        /permission denied/,
+      );
+      await expect(aiCall.deleteMany()).rejects.toThrow(/permission denied/);
     });
   });
 });

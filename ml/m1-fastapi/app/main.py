@@ -5,10 +5,12 @@ import logging
 import os
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi.responses import JSONResponse
 
 from .analysis import analyze_message
+from .openrouter import track_paid_calls
 from .providers import ProviderTimeout, ProviderUnavailable
-from .schemas import AnalysisResult, AnalyzeRequest
+from .schemas import AnalysisResult, AnalyzeRequest, PaidCall
 from .settings import load_providers
 
 
@@ -43,11 +45,18 @@ def healthz() -> dict[str, str]:
         504: {"description": "The provider did not answer in time. This message was not read"},
     },
 )
-def analyze(request: AnalyzeRequest) -> AnalysisResult:
+def analyze(request: AnalyzeRequest) -> AnalysisResult | JSONResponse:
     # A failure is reported, never answered by another provider
-    try:
-        return analyze_message(request, intent_provider, slot_provider)
-    except ProviderTimeout as error:
-        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, detail="provider_timeout") from error
-    except ProviderUnavailable as error:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.code) from error
+    with track_paid_calls() as paid_calls:
+        try:
+            result = analyze_message(request, intent_provider, slot_provider)
+        except ProviderTimeout:
+            return _failure(status.HTTP_504_GATEWAY_TIMEOUT, "provider_timeout", paid_calls)
+        except ProviderUnavailable as error:
+            return _failure(status.HTTP_503_SERVICE_UNAVAILABLE, error.code, paid_calls)
+        return result.model_copy(update={"paid_calls": paid_calls})
+
+
+def _failure(code: int, detail: str, paid_calls: list[PaidCall]) -> JSONResponse:
+    """One model can fail after the other one was paid for."""
+    return JSONResponse({"detail": detail, "paid_calls": [call.model_dump() for call in paid_calls]}, code)

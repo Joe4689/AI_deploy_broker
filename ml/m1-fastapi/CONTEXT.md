@@ -35,16 +35,21 @@ and decides what to do with it. How to run it is in the [README](README.md).
   "intent_provider": "keywords",
   "intent_provider_version": "keywords-2.0.0",
   "calibration_version": "none",
-  "model_version": "rules-2.0.0",
+  "model_version": "rules-2.3.0",
   "normalizer_version": "normalizer-2.0.0",
-  "trace_id": "tr_abc123"
+  "trace_id": "tr_abc123",
+  "paid_calls": []
 }
 ```
 
 - `intent_scores` holds every intent. It is shortened here.
 - `clean` is one value or a range. `raw` is the exact text, after cleaning.
+- A `monthly_installment` slot also has `period`: `monthly`, `quarterly`, `semi_annual`, `yearly`, or null when the
+  client does not say. Its `clean` is the amount per period, never converted to a month. Other slots have null.
 - `model_version` is the version of the slot provider.
 - `other` is a valid intent, not an abstention.
+- `paid_calls` lists the calls to hosted models, such as `{ "model": "openai/gpt-6-luna", "cost_usd": 0.00014 }`. The
+  cost is what OpenRouter reported, or null when it did not say, for example after a timeout.
 
 | `abstain_reason` | Meaning |
 |---|---|
@@ -62,7 +67,8 @@ When `abstained` is true, a person reviews the message and nothing from it reach
 | 503 | `provider_out_of_credit`, `provider_key_rejected`, `provider_rejected_request` | Someone must fix the key or the settings |
 | 504 | `provider_timeout` | This message got no answer in time |
 
-After a 503 or 504 the message was not read. The caller keeps it and tries again.
+After a 503 or 504 the message was not read. The caller keeps it and tries again. The body
+also has `paid_calls`, since one model can fail after the other was paid for.
 
 A hosted slot's `confidence` says which checks it passed. It is not a probability: 0.90 means a rule gives the
 same value, and 0.70 means the words are in the message but no rule can confirm the value.

@@ -26,12 +26,18 @@ export type ReasonCode =
   | 'no_reply_days'
   | 'quiet_after_prices'
   | 'referral_warm'
-  | 'asked_for_callback';
+  | 'asked_for_callback'
+  // From the score rules
+  | 'intent'
+  | 'fast_reply'
+  | `detail_${DetailGroup}`;
 
 export interface Reason {
   code: ReasonCode;
   /** Values for the reason sentence. Times are ISO strings, amounts are numbers. */
   params?: Record<string, string | number>;
+  /** What it adds to the score now, or takes from it. */
+  points?: number;
 }
 
 export interface AIResult<T> {
@@ -74,9 +80,16 @@ export interface NextAction {
 export interface LeadScore {
   score: number;
   bucket: Bucket;
-  /** Last 7 daily scores, oldest first. */
+  /** Up to 7 last scores, oldest first. */
   trend: number[];
-  nextAction: NextAction;
+  nextAction?: NextAction;
+}
+
+/** Why a lead has no normal score. */
+export type ScoreNote = 'not_scored' | 'no_messages' | 'needs_review' | 'do_not_contact';
+
+export interface LeadScoreResult extends AIResult<LeadScore> {
+  note?: ScoreNote;
 }
 
 export type AreaKey =
@@ -95,9 +108,64 @@ export type SlotKey = 'budget' | 'area' | 'unit' | 'payment' | 'delivery';
 export type SlotValue =
   | { kind: 'budget'; min: number; max: number }
   | { kind: 'area'; area: AreaKey }
-  | { kind: 'unit'; unitType: UnitType; bedrooms: number }
+  /** Without bedrooms when the profile does not hold them. `exactType` is the type before it was fitted into UnitType. */
+  | { kind: 'unit'; unitType: UnitType; exactType?: PropertyKind; bedrooms?: number }
   | { kind: 'payment'; plan: 'installments' | 'cash'; years?: number }
   | { kind: 'delivery'; year: number };
+
+export type PropertyKind =
+  | 'apartment'
+  | 'studio'
+  | 'duplex'
+  | 'penthouse'
+  | 'standalone_villa'
+  | 'twin_house'
+  | 'townhouse'
+  | 'villa'
+  | 'chalet'
+  | 'clinic'
+  | 'office'
+  | 'retail';
+
+/** The details M1 finds in a message, by their M1 names. */
+export type ChatDetailName =
+  | 'location'
+  | 'project'
+  | 'property_type'
+  | 'total_price'
+  | 'down_payment'
+  | 'monthly_installment'
+  | 'bedrooms'
+  | 'area_m2'
+  | 'currency'
+  | 'finishing'
+  | 'payment_type'
+  | 'delivery_date'
+  | 'meeting_datetime'
+  | 'features'
+  | 'floor'
+  | 'levels'
+  | 'bathrooms'
+  | 'plan_years'
+  | 'purpose';
+
+export type InstallmentPeriod = 'monthly' | 'quarterly' | 'semi_annual' | 'yearly';
+
+/** Something the client said in the chat, from the newest message that mentions it. */
+export interface ChatDetail {
+  name: ChatDetailName;
+  value: string | number | { min: number; max: number };
+  /** A currency code, "m2", "years" or "%". */
+  unit: string | null;
+  period?: InstallmentPeriod;
+  /** The client's own words. */
+  words: string;
+  confidence: number;
+  /** M1 was not sure about the whole message. */
+  needsReview: boolean;
+  at: string;
+  messageId: string;
+}
 
 /** Why the lead is waiting, shown in the Leads table "Waiting since" column. */
 export type WaitingKind =
@@ -121,8 +189,10 @@ export interface Lead {
   budget: { min: number; max: number };
   stage: LeadStage;
   outcome: LeadOutcome;
-  score: AIResult<LeadScore>;
+  score: LeadScoreResult;
   slots: Partial<Record<SlotKey, AIResult<SlotValue>>>;
+  /** Only on a lead opened by itself, not in lists. */
+  chatDetails?: ChatDetail[];
   createdAt: string;
   /** Drives the WhatsApp 24 h reply window. */
   lastInboundAt: string | null;
@@ -142,6 +212,60 @@ export interface Lead {
   closedAt?: string;
   /** Extra detail line for team views, e.g. "3 bedroom villa · cash or 5 year plan". */
   summary?: Localized;
+}
+
+/* ------------------------------------------------------------------ Scoring */
+
+export type DetailGroup = 'budget' | 'place' | 'propertyType' | 'size';
+
+/** One press of "Score leads": reads new client messages, then scores open leads. */
+export interface ScoringRun {
+  id: string;
+  status: 'running' | 'completed' | 'failed';
+  /** A word list read the messages, not an AI model. */
+  usedWordList: boolean;
+  messages: { total: number; read: number; failed: number; waiting: number };
+  leads: { total: number; scored: number; notUpdated: number };
+  /** Code of the problem that left messages unread or stopped the run. */
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface ScoringPoints {
+  intents: Partial<Record<IntentCode, number>>;
+  details: Record<DetailGroup, number>;
+  /** The most a lead can get from all details together. */
+  detailsMax: number;
+  fastReply: number;
+}
+
+export interface ScoringRules {
+  /** 0 until the team saves its own points. */
+  version: number;
+  points: ScoringPoints;
+  thesisPoints: ScoringPoints;
+  canEdit: boolean;
+  savedAt: string | null;
+  savedBy: Localized | null;
+}
+
+/* ------------------------------------------------------------------ AI costs */
+
+export interface AiCost {
+  costUsd: number;
+  /** Calls to a paid model. */
+  calls: number;
+  /** Calls whose cost the provider did not report. They are not in costUsd. */
+  callsWithoutCost: number;
+}
+
+export interface AiCosts {
+  total: AiCost;
+  /** Highest cost first. `model` is the provider's id, such as "openai/gpt-6-luna". */
+  models: (AiCost & { model: string })[];
+  /** Oldest first, without days that had no call. `date` is "2026-12-25". */
+  days: (AiCost & { date: string })[];
 }
 
 /* ------------------------------------------------------------------ Messages */

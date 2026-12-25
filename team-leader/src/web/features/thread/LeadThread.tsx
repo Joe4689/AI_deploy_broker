@@ -51,7 +51,6 @@ function Conversation({ lead }: { lead: Lead }) {
   const draft = useDraftReply(lead.id);
   const { pendingInsert } = useOverlays();
   const scroller = useRef<HTMLDivElement>(null);
-  const pollTimer = useRef<number | null>(null);
   const now = useNow();
   const window = replyWindow(lead.lastInboundAt, now);
 
@@ -59,12 +58,6 @@ function Conversation({ lead }: { lead: Lead }) {
   const [clientBody, setClientBody] = useState('');
   const [logBusy, setLogBusy] = useState(false);
   const [suggestionBusy, setSuggestionBusy] = useState<string | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (pollTimer.current !== null) globalThis.clearTimeout(pollTimer.current);
-    };
-  }, []);
 
   useEffect(() => {
     if (messages.data?.some((m) => m.direction === 'in' && !m.read)) {
@@ -98,14 +91,8 @@ function Conversation({ lead }: { lead: Lead }) {
       await api.messages.logInbound(lead.id, body);
       setClientBody('');
       setLogOpen(false);
-      toast({ message: t('chat.logClientSaved') });
+      toast({ message: t('chat.logClientSaved'), body: isMockApi ? undefined : t('chat.logClientSavedNext') });
       invalidate(keys.messages(lead.id), keys.aiSuggestions(lead.id), keys.lead(lead.id), keys.leads, keys.inbox);
-      if (!isMockApi) {
-        if (pollTimer.current !== null) globalThis.clearTimeout(pollTimer.current);
-        pollTimer.current = globalThis.setTimeout(() => {
-          invalidate(keys.messages(lead.id), keys.aiSuggestions(lead.id));
-        }, 1500);
-      }
     } catch {
       toast({ message: t('errors.saveFailed') });
     } finally {
@@ -141,7 +128,8 @@ function Conversation({ lead }: { lead: Lead }) {
     }
   };
 
-  const pendingSuggestions = aiSuggestions.data ?? [];
+  // A message that was read well and changes nothing on the lead needs no answer from the broker
+  const pendingSuggestions = (aiSuggestions.data ?? []).filter((s) => s.needsReview || s.suggestions.length > 0);
   // Show what will be written to the lead, in the reader's language
   const suggestionValue = (f: AiSuggestionItem['suggestions'][number]): string => {
     if (f.field === 'budgetMax' && typeof f.value === 'number') return ctx.fmt.price(f.value);
@@ -212,7 +200,7 @@ function Conversation({ lead }: { lead: Lead }) {
       {pendingSuggestions.length > 0 ? (
         <div className="flex max-h-40 flex-col gap-100 overflow-y-auto border-t border-border-primary bg-surface-secondary px-200 py-150">
           {pendingSuggestions.map((s) => (
-            <div key={s.analysisId} className="flex flex-wrap items-center justify-between gap-100 rounded-12 border border-ai-primary bg-ai-surface p-150">
+            <div key={s.analysisId} className="flex flex-wrap items-center justify-between gap-100 rounded-12 border border-ai-primary bg-ai-surface p-100">
               <div className="flex min-w-0 flex-1 flex-col gap-50">
                 <div className="flex flex-wrap items-center gap-75">
                   <Tag tone="ai" icon={<Icon icon={SparkleIcon} size={14} tone="ai" />}>
@@ -237,14 +225,16 @@ function Conversation({ lead }: { lead: Lead }) {
                 <Button variant="tertiary" size="sm" disabled={suggestionBusy === s.analysisId} onClick={() => void dismissSuggestion(s.analysisId)}>
                   {t('common.dismiss')}
                 </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={suggestionBusy === s.analysisId || s.suggestions.length === 0}
-                  onClick={() => void applySuggestion(s.analysisId, s.suggestions.map((f) => f.field))}
-                >
-                  {t('chat.aiSuggestions.apply')}
-                </Button>
+                {s.suggestions.length > 0 ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={suggestionBusy === s.analysisId}
+                    onClick={() => void applySuggestion(s.analysisId, s.suggestions.map((f) => f.field))}
+                  >
+                    {t('chat.aiSuggestions.apply')}
+                  </Button>
+                ) : null}
               </div>
             </div>
           ))}

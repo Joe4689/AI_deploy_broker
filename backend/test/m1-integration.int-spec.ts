@@ -545,6 +545,47 @@ describe('M1 Message Understanding Integration (Integration)', () => {
     expect(alexRows).toEqual([]);
   });
 
+  it('shows everything the client said on the lead, with the installment period', async () => {
+    const leadId = 'clh1m1lead00000000details';
+    await insertTestLead({ id: leadId });
+    const getLead = (token: string) =>
+      request(app.getHttpServer())
+        .get(`/api/v1/leads/${leadId}`)
+        .set('Authorization', `Bearer ${token}`);
+
+    const before = await getLead(cairoBroker1Token).expect(200);
+    expect(before.body.chatDetails).toEqual([]);
+
+    const res = await logClientMessage(leadId, 'القسط 90 ألف ربع سنوي');
+    const slot = {
+      name: 'monthly_installment',
+      raw: '90 ألف',
+      clean: 90_000,
+      unit: 'EGP',
+      period: 'quarterly',
+      confidence: 0.9,
+      source: 'model+rule',
+    };
+    enqueueJson(200, { ...validM1Payload(), slots: [slot] });
+    await readMessage(res.body.aiAnalysis.id);
+
+    const after = await getLead(cairoBroker1Token).expect(200);
+    expect(after.body.chatDetails).toEqual([
+      {
+        name: 'monthly_installment',
+        value: 90_000,
+        unit: 'EGP',
+        period: 'quarterly',
+        raw: '90 ألف',
+        confidence: 0.9,
+        needsReview: false,
+        at: res.body.occurredAt,
+        activityId: res.body.id,
+      },
+    ]);
+    await getLead(alexBroker1Token).expect(404);
+  });
+
   describe('when a message cannot be read', () => {
     const readFailing = async (leadId: string, enqueue: () => void) => {
       await insertTestLead({ id: leadId });

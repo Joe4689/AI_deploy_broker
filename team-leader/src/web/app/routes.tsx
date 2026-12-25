@@ -14,6 +14,8 @@ import { TodayPage } from '../pages/TodayPage';
 import { WorkspacePage } from '../pages/WorkspacePage';
 import { BrokerDetailPage } from '../pages/team/BrokerDetailPage';
 import { CoachingPage } from '../pages/team/CoachingPage';
+import { CostsPage } from '../pages/team/CostsPage';
+import { ScorePointsPage } from '../pages/ScorePointsPage';
 import { TargetsPage } from '../pages/team/TargetsPage';
 import { TeamLeadsPage } from '../pages/team/TeamLeadsPage';
 import { TeamTodayPage } from '../pages/team/TeamTodayPage';
@@ -38,7 +40,9 @@ export const routes: RouteObject[] = [
       { path: '/team/brokers/:brokerId', element: <BrokerDetailPage />, handle: h('team') },
       { path: '/team/coaching', element: <CoachingPage />, handle: h('team') },
       { path: '/team/targets', element: <TargetsPage />, handle: h('team') },
+      { path: '/team/costs', element: <CostsPage />, handle: h('team') },
       { path: '/settings', element: <SettingsPage />, handle: h('settings') },
+      { path: '/points', element: <ScorePointsPage />, handle: h('settings') },
       { path: '/dev/foundations', element: <FoundationsPage />, handle: h('settings') },
       { path: '/dev/gallery', element: <GalleryPage />, handle: h('settings') },
       { path: '*', element: <NotFoundPage />, handle: h('today') },

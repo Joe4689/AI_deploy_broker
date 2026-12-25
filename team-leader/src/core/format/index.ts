@@ -65,6 +65,8 @@ export interface Formatter {
   percent(ratio: number): string;
   price(amount: number): string;
   priceRange(min: number, max: number): string;
+  /** US dollars, with 4 decimals below $1: AI calls cost fractions of a cent. */
+  usd(amount: number): string;
   /** "+20 100 123 4567", always Latin digits. */
   phone(e164: string): string;
   time(date: Date): string;
@@ -145,6 +147,13 @@ export function createFormatter(prefs: FormatPrefs): Formatter {
     return lang === 'ar' ? `${a}–${b} مليون ج.م` : `${a}–${b} million`;
   };
 
+  const usd = (amount: number): string => {
+    const isTiny = amount > 0 && amount < 0.0001;
+    const text = new Intl.NumberFormat(locale, { numberingSystem: numerals, minimumFractionDigits: 2, maximumFractionDigits: amount < 1 ? 4 : 2 }).format(isTiny ? 0.0001 : amount);
+    if (lang === 'ar') return `${isTiny ? 'أقل من ' : ''}${text} دولار`;
+    return `${isTiny ? 'under ' : ''}$${text}`;
+  };
+
   const weekday = (date: Date, style: 'long' | 'short' = 'short') => WEEKDAYS[lang][style][date.getDay()] ?? '';
   const monthShort = (date: Date) => MONTHS[lang].short[date.getMonth()] ?? '';
   const monthLong = (date: Date) => MONTHS[lang].long[date.getMonth()] ?? '';
@@ -165,6 +174,7 @@ export function createFormatter(prefs: FormatPrefs): Formatter {
     percent: (ratio) => pct.format(ratio),
     price,
     priceRange,
+    usd,
     phone: (e164) => {
       const m = /^\+20(\d{3})(\d{3})(\d{4})$/.exec(e164);
       return m ? `+20 ${m[1]} ${m[2]} ${m[3]}` : e164;

@@ -10,6 +10,11 @@ export function toIso(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
+/** The day alone: "2026-11-29". */
+export function toDay(date: Date): string {
+  return toIso(date).slice(0, 10);
+}
+
 export function parse(iso: string): Date {
   return new Date(iso);
 }

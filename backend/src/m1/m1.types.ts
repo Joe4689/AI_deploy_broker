@@ -59,9 +59,25 @@ export const M1_SLOT_NAMES = [
   'payment_type',
   'delivery_date',
   'meeting_datetime',
+  'features',
+  'floor',
+  'levels',
+  'bathrooms',
+  'plan_years',
+  'purpose',
 ] as const;
 
 export type M1SlotName = (typeof M1_SLOT_NAMES)[number];
+
+/** How often a "monthly_installment" is paid, when the client says it. */
+export const M1_PERIODS = [
+  'monthly',
+  'quarterly',
+  'semi_annual',
+  'yearly',
+] as const;
+
+export type M1Period = (typeof M1_PERIODS)[number];
 
 export interface M1ContextMessage {
   role: 'client' | 'broker';
@@ -89,6 +105,8 @@ export interface M1Slot {
   raw: string;
   clean: string | number | boolean | M1Range | null;
   unit: string | null;
+  // Missing in readings from before 2026-12-25, and in every other slot
+  period?: M1Period;
   confidence: number;
   source: string;
 }
@@ -106,6 +124,13 @@ export interface M1AnalysisResult {
   model_version: string;
   normalizer_version: string;
   trace_id: string;
+}
+
+/** One call M1 made to a hosted model. */
+export interface M1PaidCall {
+  model: string;
+  // null when the provider did not say, for example after a timeout
+  costUsd: number | null;
 }
 
 export interface AiAnalysisSummary {

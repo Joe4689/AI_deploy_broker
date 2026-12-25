@@ -7,6 +7,7 @@ import {
   SiteVisitStatus,
   FollowUpStatus,
   LeadStatus,
+  MessageAnalysisStatus,
   Prisma,
   User,
 } from '@prisma/client';
@@ -14,6 +15,7 @@ import { FieldCryptoService } from '../crypto/field-crypto.service';
 import { recomputeLeadNextFollowUp } from '../follow-ups/utils/recompute-next-follow-up.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChangeLeadStatusDto } from './dto/change-lead-status.dto';
+import { ChatDetailDto } from './dto/chat-detail.dto';
 import { CreateLeadDto } from './dto/create-lead.dto';
 import { GetMyLeadsQueryDto } from './dto/get-my-leads-query.dto';
 import { LeadDetailDto } from './dto/lead-detail.dto';
@@ -31,6 +33,7 @@ import {
   buildCairoDayRangeFilter,
   getCairoDayBounds,
 } from './utils/cairo-date.util';
+import { toChatDetails } from './utils/chat-details.util';
 import { buildBucketFilter } from './utils/lead-score.util';
 import { buildLeadSearchFilter } from './utils/lead-search.util';
 import {
@@ -301,10 +304,28 @@ export class LeadsService {
   ): Promise<LeadDetailDto> {
     const lead = await this.leadAccessService.findReadable(id, user);
     const detail = this.leadMapper.toDetailDto(lead);
+    const [chatDetails, trend] = await Promise.all([
+      this.loadChatDetails(lead.id),
+      detail.scoring ? this.loadScoreTrend(lead.id) : undefined,
+    ]);
+    detail.chatDetails = chatDetails;
     if (detail.scoring) {
-      detail.scoring.trend = await this.loadScoreTrend(lead.id);
+      detail.scoring.trend = trend;
     }
     return detail;
+  }
+
+  private async loadChatDetails(leadId: string): Promise<ChatDetailDto[]> {
+    const messages = await this.prisma.tenant.messageAnalysis.findMany({
+      where: { leadId, status: MessageAnalysisStatus.DONE },
+      select: {
+        activityId: true,
+        abstained: true,
+        slots: true,
+        activity: { select: { occurredAt: true } },
+      },
+    });
+    return toChatDetails(messages);
   }
 
   private async loadScoreTrend(leadId: string): Promise<ScoreTrendPointDto[]> {

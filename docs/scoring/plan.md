@@ -51,7 +51,7 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 | M1 reads a client message the moment it is logged | It is read on the next press. AI suggestions appear then |
 | A 5-minute job retries failed readings by itself | The next press retries them. The job is removed |
 | M1 falls back to a keyword list when a model fails | No silent fallback: the message stays unread and is retried |
-| M1 knows 10 intents and 11 slots | 24 intents and 13 slots |
+| M1 knows 10 intents and 11 slots | 24 intents and 13 slots, then 19 ([decision 8](../adr/0008-six-new-slots.md)) |
 | M1 has its own WhatsApp demo endpoint | Removed. It is unused, and it would call paid models outside a run |
 | Sample leads carry invented scores | Sample leads start with no score |
 
@@ -72,6 +72,7 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 | F9 | A timer can start runs | With the interval set, a run starts with no press. With it empty, none does |
 | F10 | Nothing is written to a lead's profile without the broker | Suggestions still need **Apply** |
 | F11 | A team leader edits their team's points from the site | The next press scores that team's open leads with the new points, with no new model calls, and no other team changes |
+| F12 | A team leader sees what the AI models cost in a period | Total, per day or month and per model, for any two dates ([ADR 9](../adr/0009-ai-cost-history.md)) |
 
 ### Non-functional
 
@@ -376,6 +377,13 @@ erDiagram
         string savedById FK
         datetime savedAt
     }
+    ai_calls {
+        string id PK
+        string brokerageId FK
+        string model
+        decimal costUsd "null when not reported"
+        datetime calledAt
+    }
 ```
 
 - `leads` gains `currentScoreId`. The existing `leads.score` is kept in step with it in the same
@@ -383,11 +391,12 @@ erDiagram
 - `message_analyses` keeps its shape. Its intent and slot values only gain new names.
 - `lead_scores` is add-only. It is the history behind the trend and the training data for M2 V2.
 - `scoring_rules` is add-only too. A team's newest version is the one in use. With no row, the thesis points apply.
+- `ai_calls` is add-only and points at no lead, message or user.
 - **Constraints:** one `lead_scores` row per run and lead, and one `scoring_rules` row per team and
-  version. All three new tables have `brokerageId`, a
+  version. All four new tables have `brokerageId`, a
   row-level security policy and grants, like every other table.
 - **Indexes:** `scoring_runs (brokerageId, status)`, `scoring_runs (brokerageId, startedAt)`,
-  `lead_scores (brokerageId, leadId, scoredAt)`.
+  `lead_scores (brokerageId, leadId, scoredAt)`, `ai_calls (brokerageId, calledAt)`.
 - **Deletes:** deleting a lead deletes its scores. Deleting a user keeps the run without its starter.
 - **Migration:** adds only, so the previous backend version still runs on the new schema. The seed stops
   writing invented scores.
@@ -406,6 +415,7 @@ the detailed reference.
 | `GET /scoring-runs/:id` | Anyone the run covers, their team leader, or its starter | The run. `404` for everyone else |
 | `GET /scoring-rules` | Broker, team leader | The points of the caller's team, their version, who saved them and when, and the thesis points |
 | `PUT /scoring-rules` | Team leader | Saves a new version for their team. `400` lists every value out of range. `409` (`RULES_CHANGED`) when someone else saved first |
+| `GET /ai-costs?from=&to=` | Team leader | What the paid models cost from one day to another, both included |
 
 | Error on `POST` | Code | Meaning |
 |---|---|---|
@@ -473,7 +483,8 @@ Both lists gain `bucket=HOT|WARM|COLD`, and `GET /team/leads` also gains `sortBy
 labelling prompt. An intent passes at 0.70. At most two are kept, following the labelling rules: rejections
 first, then the most likely. `other` is dropped when anything else passes. `listing_forward` is not asked.
 
-**GPT** gets the project's slot prompt and must answer in a fixed JSON format. M1 then checks that every
+**GPT** gets the project's slot prompt (`Slot_extraction_Prompt.txt`, with its examples and descriptions) plus a
+few rules added after testing, and must answer in a fixed JSON format. M1 then checks that every
 span is really in the message and recalculates amounts by rule. A slot's `confidence` states which checks
 it passed. It is not a probability.
 
@@ -584,7 +595,7 @@ Prices were read on 2026-12-25 from [OpenAI](https://developers.openai.com/docs/
 | The 0.70 threshold came from an older Jev version | Recheck it in milestone 2 |
 | A wrong "opt out" sets a good lead to 0 | The reason and its message are shown, and later interest from the client lifts it |
 | Work runs inside the backend, so a restart stops a run | Accepted: messages stay unread and the next press continues. Revisit with several backend servers |
-| The existing limit of 100 requests a minute counts per address, and an office can share one | Progress is polled every 3 seconds and gets its own limit |
+| The existing limit of 100 requests a minute counts per address, and an office can share one | Progress is polled every 2 seconds and gets its own limit |
 | Scores age between presses, because interest fades | The page shows when leads were last scored. The timer solves it |
 
 ## 12. Roadmap
@@ -612,10 +623,10 @@ Each milestone is one pull request, shown to the owner before the next begins.
 - [x] Points table saved per team, with versions and its endpoints
 
 **4. Screens and demo**
-- [ ] Button and progress on the leads and team leads pages. Scores, reasons and filters switched on
-- [ ] English and Arabic text for the reasons
-- [ ] Settings page to edit the points
-- [ ] Invented demo chats, end-to-end tests, updated demo guide
+- [x] Button and progress on the leads and team leads pages. Scores, reasons and filters switched on
+- [x] English and Arabic text for the reasons
+- [x] Settings page to edit the points
+- [x] Invented demo chats, end-to-end tests, updated demo guide
 
 **5. Timer and publishing**
 - [ ] Timer, off by default: `SCORING_INTERVAL_MINUTES=300` is every 5 hours

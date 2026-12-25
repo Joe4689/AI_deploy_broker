@@ -15,3 +15,6 @@ npm-debug.log*
 
 # Coverage directory
 coverage/
+
+# Costs of AI calls in the local demo
+.demo/

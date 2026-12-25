@@ -31,9 +31,9 @@ def test_healthz():
     assert response.json()["feature"] == "message-understanding"
 
 
-def test_there_are_24_intents_and_13_slots():
+def test_there_are_24_intents_and_19_slots():
     assert len(INTENTS) == len(set(INTENTS)) == 24
-    assert len(SLOTS) == len(set(SLOTS)) == 13
+    assert len(SLOTS) == len(set(SLOTS)) == 19
 
 
 def test_analyze_extracts_multi_intent_and_slots():
@@ -148,7 +148,7 @@ def test_a_provider_failure_is_reported_and_not_answered_by_another(stub, error,
     stub(error=error)
     response = client.post("/v1/analyze", json={"text": "villa price 2 million"})
     assert response.status_code == status
-    assert response.json() == {"detail": detail}
+    assert response.json() == {"detail": detail, "paid_calls": []}
 
 
 def test_an_unusable_answer_goes_to_review(stub):

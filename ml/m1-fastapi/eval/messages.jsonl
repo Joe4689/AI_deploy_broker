@@ -4,10 +4,10 @@
 {"text": "محتاج مكتب إداري 80 متر في العاصمة الإدارية", "intents": ["property_search"], "slots": [["property_type", "office"], ["area_m2", "80"], ["location", "*"]]}
 {"text": "لو عندك شاليه في الساحل أوضتين يبقى تمام", "intents": ["property_search"], "slots": [["property_type", "chalet"], ["location", "*"], ["bedrooms", "2"]]}
 {"text": "We need a townhouse or a twin house, fully finished", "intents": ["property_search"], "slots": [["property_type", "townhouse"], ["property_type", "twin_house"], ["finishing", "fully_finished"]]}
-{"text": "نفسي في دوبلكس بجنينة ميزانيتي من 6 لـ 8 مليون", "intents": ["property_search"], "slots": [["property_type", "duplex"], ["total_price", "6000000-8000000"]]}
+{"text": "نفسي في دوبلكس بجنينة ميزانيتي من 6 لـ 8 مليون", "intents": ["property_search"], "slots": [["property_type", "duplex"], ["total_price", "6000000-8000000"], ["features", "garden"]]}
 {"text": "مش عايز شقة، عايز تاون هاوس في مدينتي", "intents": ["property_search"], "slots": [["property_type", "townhouse"], ["project", "Madinaty"]]}
 {"text": "I'm after a furnished studio, 60 sqm max", "intents": ["property_search"], "slots": [["finishing", "furnished"], ["property_type", "studio"], ["area_m2", "60"]]}
-{"text": "عايزين محل على شارع رئيسي في أكتوبر", "intents": ["property_search"], "slots": [["property_type", "retail"], ["location", "*"]]}
+{"text": "عايزين محل على شارع رئيسي في أكتوبر", "intents": ["property_search"], "slots": [["property_type", "retail"], ["location", "*"], ["features", "street_front"]]}
 {"text": "بكام الوحدة دي؟", "intents": ["price_inquiry"]}
 {"text": "السعر الإجمالي كام؟", "intents": ["price_inquiry"]}
 {"text": "What's the total price?", "intents": ["price_inquiry"]}
@@ -19,7 +19,7 @@
 {"text": "How much for the 3 bedroom one?", "intents": ["price_inquiry"], "slots": [["bedrooms", "3"]]}
 {"text": "الدفعة الأولى قيمتها قد إيه؟", "intents": ["price_inquiry"]}
 {"text": "لسه الوحدة دي متاحة؟", "intents": ["availability"]}
-{"text": "Is the ground floor unit still available?", "intents": ["availability"]}
+{"text": "Is the ground floor unit still available?", "intents": ["availability"], "slots": [["floor", "ground"]]}
 {"text": "العرض ده لسه شغال ولا خلص؟", "intents": ["availability"]}
 {"text": "فاضل وحدات في المرحلة التالتة؟", "intents": ["availability"]}
 {"text": "اتباعت ولا لسه؟", "intents": ["availability"]}
@@ -28,15 +28,15 @@
 {"text": "Is this one sold already?", "intents": ["availability"]}
 {"text": "هو المشروع لسه فيه وحدات تسليم فوري؟", "intents": ["availability"], "slots": [["delivery_date", "immediate"]]}
 {"text": "الـ penthouse لسه available؟", "intents": ["availability"], "slots": [["property_type", "penthouse"]]}
-{"text": "في الدور الأرضي ولا المتكرر؟", "intents": ["unit_details_inquiry"]}
+{"text": "في الدور الأرضي ولا المتكرر؟", "intents": ["unit_details_inquiry"], "slots": [["floor", "ground"], ["floor", "typical"]]}
 {"text": "الوحدة دي مساحتها كام وفيها كام أوضة؟", "intents": ["unit_details_inquiry"]}
 {"text": "Can you send me photos and the floor plan?", "intents": ["unit_details_inquiry"]}
 {"text": "هي متشطبة ولا على الطوب؟", "intents": ["unit_details_inquiry"]}
 {"text": "الاستلام إمتى؟", "intents": ["unit_details_inquiry"]}
-{"text": "Does it have a garden or a roof?", "intents": ["unit_details_inquiry"]}
+{"text": "Does it have a garden or a roof?", "intents": ["unit_details_inquiry"], "slots": [["features", "garden"], ["features", "roof"]]}
 {"text": "الـ view على إيه؟", "intents": ["unit_details_inquiry"]}
 {"text": "ابعتلي صور للوحدة من جوه لو سمحت", "intents": ["unit_details_inquiry"]}
-{"text": "Which floor is it on, and is there an elevator?", "intents": ["unit_details_inquiry"]}
+{"text": "Which floor is it on, and is there an elevator?", "intents": ["unit_details_inquiry"], "slots": [["features", "elevator"]]}
 {"text": "فيها كام حمام؟", "intents": ["unit_details_inquiry"]}
 {"text": "المشروع ده فين بالظبط؟", "intents": ["location_question"]}
 {"text": "Where exactly is the compound?", "intents": ["location_question"]}
@@ -53,8 +53,8 @@
 {"text": "Do you accept mortgage finance?", "intents": ["financing"], "slots": [["payment_type", "mortgage"]]}
 {"text": "What are the payment plans?", "intents": ["financing"]}
 {"text": "لو كاش في فرق؟", "intents": ["financing"], "slots": [["payment_type", "cash"]]}
-{"text": "ممكن أدفع مقدم 10% والباقي على 8 سنين؟", "intents": ["financing"], "slots": [["down_payment", "10%"]]}
-{"text": "Can I pay over 7 years?", "intents": ["financing"]}
+{"text": "ممكن أدفع مقدم 10% والباقي على 8 سنين؟", "intents": ["financing"], "slots": [["down_payment", "10%"], ["plan_years", "8"]]}
+{"text": "Can I pay over 7 years?", "intents": ["financing"], "slots": [["plan_years", "7"]]}
 {"text": "نظام السداد إيه عندكم؟", "intents": ["financing"]}
 {"text": "في تمويل عقاري على الوحدة دي؟", "intents": ["financing"], "slots": [["payment_type", "mortgage"]]}
 {"text": "هل الأقساط شهرية ولا ربع سنوية؟", "intents": ["financing"]}
@@ -243,3 +243,23 @@
 {"text": "مش عايز أشتري دلوقتي، يمكن السنة الجاية", "intents": ["timeline_postponement"]}
 {"text": "الشقة دي لأ، بس وريني غيرها", "intents": [], "not_intents": ["not_interested", "opt_out_or_complaint"], "slots": [["property_type", "apartment"]]}
 {"text": "I'm not cancelling, just running late", "intents": [], "not_intents": ["meeting_cancellation"]}
+{"text": "عايز فيلا دورين 220 متر في زايد بميزانية 11 مليون، 4 اوض و 3 حمامات وجنينة وبسين", "intents": ["property_search"], "slots": [["property_type", "villa"], ["area_m2", "220"], ["location", "loc_sheikh_zayed"], ["total_price", "11000000"], ["bedrooms", "4"], ["levels", "2"], ["bathrooms", "3"], ["features", "garden"], ["features", "pool"]]}
+{"text": "أقدر أدفع قسط 30 ألف في الشهر", "intents": ["financing"], "slots": [["monthly_installment", "30000 monthly"]]}
+{"text": "القسط 45 ألف كل 3 شهور مناسب ليا", "intents": ["financing"], "slots": [["monthly_installment", "45000 quarterly"]]}
+{"text": "معايا 600 ألف مقدم والباقي 90 ألف ربع سنوي", "intents": ["financing"], "slots": [["down_payment", "600000"], ["monthly_installment", "90000 quarterly"]]}
+{"text": "I can pay 1.5M down and 200k every six months", "intents": ["financing"], "slots": [["down_payment", "1500000"], ["monthly_installment", "200000 semi_annual"]]}
+{"text": "قسط 400 ألف في السنة كويس ليا", "intents": ["financing"], "slots": [["monthly_installment", "400000 yearly"]]}
+{"text": "أنا ساكن في مدينة نصر وعايز شقة في التجمع", "intents": ["property_search"], "slots": [["location", "loc_tagamoa"], ["property_type", "apartment"]]}
+{"text": "عايز دوبلكس 180 متر بجنينة 60 متر", "intents": ["property_search"], "slots": [["property_type", "duplex"], ["area_m2", "180"], ["features", "garden"]]}
+{"text": "محتاج تاون هاوس على المحارة استلام 2027", "intents": ["property_search"], "slots": [["property_type", "townhouse"], ["finishing", "plastered"], ["delivery_date", "2027"]]}
+{"text": "عايز شقة مفروشة 3BR بحد أقصى 6 مليون", "intents": ["property_search"], "slots": [["property_type", "apartment"], ["finishing", "furnished"], ["bedrooms", "3"], ["total_price", "6000000"]]}
+{"text": "عايز شقة 3 غرف وحمامين في الدور التاني أو التالت", "intents": ["property_search"], "slots": [["property_type", "apartment"], ["bedrooms", "3"], ["bathrooms", "2"], ["floor", "2"], ["floor", "3"]]}
+{"text": "محتاج شقة أأجرها، يكون فيها أسانسير وجراج", "intents": ["property_search"], "slots": [["property_type", "apartment"], ["purpose", "rent_out"], ["features", "elevator"], ["features", "parking"]]}
+{"text": "عايزة شقة أسكن فيها، آخر دور بروف", "intents": ["property_search"], "slots": [["property_type", "apartment"], ["purpose", "live"], ["floor", "last"], ["features", "roof"]]}
+{"text": "عايز شاليه شايف البحر تقسيط على 6 سنين", "intents": ["property_search"], "slots": [["property_type", "chalet"], ["features", "sea_view"], ["payment_type", "installments"], ["plan_years", "6"]]}
+{"text": "Looking for a duplex with 3 bathrooms and a private pool, as an investment", "intents": ["property_search"], "slots": [["property_type", "duplex"], ["bathrooms", "3"], ["features", "pool"], ["purpose", "invest"]]}
+{"text": "محتاج محل واجهة في الدور الأرضي هفتح فيه صيدلية", "intents": ["property_search"], "slots": [["property_type", "retail"], ["features", "street_front"], ["floor", "ground"], ["purpose", "business"]]}
+{"text": "عايز تاون هاوس 3 أدوار بحري", "intents": ["property_search"], "slots": [["property_type", "townhouse"], ["levels", "3"], ["features", "north_facing"]]}
+{"text": "بلاش دور أرضي ومش عايز جنينة", "intents": [], "not_intents": ["opt_out_or_complaint", "not_interested"]}
+{"text": "المطبخ مفتوح؟ والريسبشن كام قطعة؟", "intents": ["unit_details_inquiry"]}
+{"text": "مش عايز دور أول، عايز دور تاني بجنينة", "intents": [], "not_intents": ["not_interested", "opt_out_or_complaint"], "slots": [["floor", "2"], ["features", "garden"]]}

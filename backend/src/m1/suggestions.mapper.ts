@@ -3,6 +3,7 @@ import { toNullableNumber } from '../leads/mappers/lead.mapper';
 import { isM1Range } from './m1-result.validator';
 import {
   AiSuggestionField,
+  M1Period,
   M1Slot,
   MIN_BUDGET_SUGGESTION_EGP,
   SUGGESTION_CONFIDENCE_FLOOR,
@@ -24,6 +25,7 @@ export interface MappedDetail {
   name: string;
   value: string | number | boolean;
   unit: string | null;
+  period?: M1Period;
 }
 
 export interface MapSuggestionsResult {
@@ -50,6 +52,11 @@ const LOCATION_MAP = new Map<string, string>([
   ['loc_new_cairo', 'New Cairo'],
   ['loc_sheikh_zayed', 'Sheikh Zayed'],
 ]);
+
+/** The area name used on leads for a place M1 knows, or null. */
+export function toAreaName(place: string): string | null {
+  return LOCATION_MAP.get(place.trim().toLowerCase()) ?? null;
+}
 
 const SUGGESTION_SLOT_NAMES = new Set<string>([
   'property_type',
@@ -88,6 +95,7 @@ export function mapSuggestions(
           ? `${slot.clean.min}-${slot.clean.max}`
           : (slot.clean ?? slot.raw),
         unit: slot.unit,
+        ...(slot.period ? { period: slot.period } : {}),
       });
     }
   }
@@ -150,7 +158,7 @@ function mapPreferredAreaSuggestions(
       continue;
     }
 
-    const mappedArea = LOCATION_MAP.get(slot.clean.trim().toLowerCase());
+    const mappedArea = toAreaName(slot.clean);
     if (!mappedArea) {
       continue;
     }

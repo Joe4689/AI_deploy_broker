@@ -1,12 +1,12 @@
 # M1 quality on invented messages
 
-Measured on 2026-12-25 through OpenRouter, with 245 invented messages. Made with `python -m eval.run`.
+Measured on 2026-12-25 through OpenRouter, with invented messages. Made with `python -m eval.run`.
 
 | | Word lists (`keywords`, `rules`) | Jev 1.16 and GPT-6 Luna |
 |---|---:|---:|
 | Every intent in the message right | 25% (61 of 241) | **88%** (212 of 241) |
 | Intent F1 | 0.43 | **0.94** |
-| Slots found with the right value | 67% (50 of 75) | **95%** (71 of 75) |
+| Slots found with the right value | 67% (66 of 98) | **94%** (92 of 98) |
 | Sent to a person for review | 125 | **13** |
 | Typical time per message | 0.01 s | under 1 s |
 | Cost per 1,000 messages | $0 | about $0.18 |
@@ -16,10 +16,39 @@ How to read this:
 - **Real chats will score lower.** Invented messages are shorter and cleaner than real ones.
 - The questions for Jev were adjusted after reading a quarter of the messages. On the other three quarters,
   every intent was right in 86% of messages (156 of 181).
-- The intents come from one run (`jev-1.16+q2`). The slots come from a later run of GPT alone (`gpt-6-luna+p3`),
-  over the 53 messages that have slots and 16 that do not. That run came after the prompt was fixed using the first
-  one's mistakes (59 of 75), so 95% is on messages the prompt was tuned with.
+- The intents come from one run (`jev-1.16+q2`). The slots come from a later run of GPT alone (`gpt-6-luna+p4`),
+  over the 63 messages that have slots and 6 that do not. The prompt was fixed earlier using mistakes on 53 of
+  them, so 94% is mostly on messages the prompt was tuned with. The other 10 were added with this version, and all
+  of their 23 slots were right.
+- **Six slots were added after that run** (`p5`, [decision 8](../../../docs/adr/0008-six-new-slots.md)). To stay in the
+  test budget, `p5` was tried only on the messages about them, listed below. The table above is still `p4`.
 - The same message can get a slightly different answer on another run.
+- The intent numbers are from the 245 messages that existed then. The word list gets 26% on all 265.
+
+## The six new slots
+
+`p5` read 23 messages: 17 that hold one of the new slots, and 6 that do not or that refuse one. All 56 expected
+details were right. Two refused details were read as wanted ("بلاش دور أرضي ومش عايز جنينة"). A rule in the prompt
+now covers that, and 5 messages were read again, 4 of them with a refusal: all right.
+
+The word list finds 109 of 143 details (76%) on the whole set, which now has 265 messages.
+
+## The project's slot prompt, as written and as used
+
+`p4` is the project's `Slot_extraction_Prompt.txt` with its examples and descriptions, plus a few rules and one
+required list per slot. Both read the same 50 messages, with the same checks on the answers. The run of the
+original stopped there, at its cost limit.
+
+| 50 messages, 66 slots | As written | `p4` |
+|---|---:|---:|
+| Right | 56 | **62** |
+| Missed | 4 | 4 |
+| Meeting time in another format than M1 uses | 6 | 0 |
+| Not expected | 1 | 0 |
+| Installment period right | 5 of 5 | 5 of 5 |
+| Cost per 1,000 messages | $0.16 | **$0.07** |
+
+`p4` is longer but cheaper, because its instructions come first and are long enough for OpenAI to cache.
 
 ## Threshold
 
@@ -100,9 +129,10 @@ Jev's answer counts as yes from 0.70. The table supports that choice.
 | Message | Missed | Not expected |
 |---|---|---|
 | مش عايز شقة، عايز تاون هاوس في مدينتي | project Madinaty | location Madinaty |
-| أنا معايا 3 مليون بس، ينفع؟ | total_price 3000000 | |
-| تقدر تجيبلي مشتري لفيلتي؟ | property_type villa | |
 | الشقة دي لأ، بس وريني غيرها | property_type apartment | |
-| ممكن أدفع مقدم 10% والباقي على 8 سنين؟ | | payment_type installments |
-| I want to sell my unit in Mountain View | | payment_type resale |
-| عايز أبيع محل في وسط البلد | | payment_type resale |
+| تقدر تجيبلي مشتري لفيلتي؟ | property_type villa | |
+| بتاخدوا وحدات للإيجار؟ عندي مكتب فاضي | property_type office | |
+| خلي المعاينة يوم الأحد بدل السبت | meeting_datetime 2026-12-27 | |
+| I'm after a furnished studio, 60 sqm max | area_m2 60, read as 0-60 | |
+
+M1 now reads a range that starts at 0 as its upper limit, which fixes the last one. That change came after the run.

@@ -70,7 +70,7 @@ The last results are in [`eval/results.md`](eval/results.md).
 
 | File | What it holds |
 |---|---|
-| `app/schemas.py` | Request and response, the 24 intents and the 13 slots |
+| `app/schemas.py` | Request and response, the 24 intents and the 19 slots |
 | `app/text.py` | Cleaning, Arabizi detection, redaction |
 | `app/amounts.py` | Reading amounts such as "مليون ونص" and "3-5 million" |
 | `app/vocabulary.py` | Known property types, places, projects and currencies |

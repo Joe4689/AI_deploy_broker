@@ -88,7 +88,7 @@ export function HBarChart({ data, max, labelWidth = 'w-label-col', ariaLabel }: 
               className="h-bar20 rounded-4 bg-surface-info transition-[width] duration-600 ease-brand motion-reduce:transition-none"
               style={{ width: seen ? `${(d.value / top) * 85}%` : '0%' }}
             />
-            <Text variant="body4" className="tabular">
+            <Text variant="body4" className="tabular whitespace-nowrap">
               {d.display}
             </Text>
           </div>

@@ -51,7 +51,7 @@ function applyQueueState(lead: Lead): Lead {
   const activeSnooze = snoozedUntil && ms(snoozedUntil) > now().getTime() ? snoozedUntil : null;
   return {
     ...lead,
-    needsYouToday: lead.outcome === 'open' && !resolvedToday.has(lead.id),
+    needsYouToday: lead.needsYouToday && !resolvedToday.has(lead.id),
     snoozedUntil: activeSnooze,
   };
 }
@@ -90,7 +90,7 @@ export const leads = {
 
   queue: async (): Promise<Lead[]> => {
     const open = await leads.list();
-    return rankQueue(open, now(), false);
+    return rankQueue(open, now(), true);
   },
 
   snooze: async (id: string, minutes: number): Promise<Lead> => {
