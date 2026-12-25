@@ -1,13 +1,20 @@
 from __future__ import annotations
 
 import hmac
+import logging
 import os
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 
 from .analysis import analyze_message
-from .providers import load_providers
+from .providers import ProviderTimeout, ProviderUnavailable
 from .schemas import AnalysisResult, AnalyzeRequest
+from .settings import load_providers
+
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s %(message)s")
+# Our own line per call says more
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def require_internal_token(x_internal_token: str | None = Header(default=None)) -> None:
@@ -17,7 +24,7 @@ def require_internal_token(x_internal_token: str | None = Header(default=None)) 
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid_internal_token")
 
 
-app = FastAPI(title="BrokerIQ M1 Feature 1", version="0.2.0", description="Message understanding: intents, slots, validation and abstention.")
+app = FastAPI(title="BrokerIQ M1 Feature 1", version="0.3.0", description="Message understanding: intents, slots, validation and abstention.")
 intent_provider, slot_provider = load_providers()
 
 
@@ -29,6 +36,18 @@ def healthz() -> dict[str, str]:
     }
 
 
-@app.post("/v1/analyze", response_model=AnalysisResult, dependencies=[Depends(require_internal_token)])
+@app.post(
+    "/v1/analyze", response_model=AnalysisResult, dependencies=[Depends(require_internal_token)],
+    responses={
+        503: {"description": "The provider is down, busy, or refuses the key. Try later: this message was not read"},
+        504: {"description": "The provider did not answer in time. This message was not read"},
+    },
+)
 def analyze(request: AnalyzeRequest) -> AnalysisResult:
-    return analyze_message(request, intent_provider, slot_provider)
+    # A failure is reported, never answered by another provider
+    try:
+        return analyze_message(request, intent_provider, slot_provider)
+    except ProviderTimeout as error:
+        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, detail="provider_timeout") from error
+    except ProviderUnavailable as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.code) from error

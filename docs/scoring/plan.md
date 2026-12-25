@@ -1,6 +1,7 @@
 # Lead scoring: system design plan
 
 Date: 2026-12-25. Status: **approved by the product owner on 2026-12-25**. Progress is in the [roadmap](#12-roadmap).
+Added the same day at the owner's request: the points table can be edited from the site.
 
 One press of **Score leads** reads the client messages that have not been read, then scores the
 leads from 0 to 100. A timer can start the same run later. This plan covers M1 (understanding
@@ -29,6 +30,7 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 - Intents read by Jev 1.16 and details (slots) read by GPT-6 Luna, both through OpenRouter. *Confirmed*
 - Swapping either model for MARBERTv2 by changing a setting. *Confirmed*
 - Scores from the thesis points tables (Chapter 4, Tables 4.4 and 4.5). *Confirmed*
+- Editing the points table from the site. *Confirmed*
 - Score, bucket and top 3 reasons in the lead lists and on the lead page.
 - A timer that starts the same run, built last and switched off by default. *Confirmed*
 - Invented demo chats, written for this project. *Confirmed*
@@ -36,6 +38,7 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 **Not in this plan**
 
 - The WhatsApp webhook and sending messages. Brokers keep logging client messages by hand.
+- Changing one lead's final score by hand. *Confirmed*
 - Voice notes (M3), unit matching changes (M4), the coach chatbot and performance reports.
 - A learned scoring model (M2 V2). Each run saves the data it will need.
 - A suggested next action. The web app has a place for it, but no rule for it is agreed.
@@ -68,6 +71,7 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 | F8 | Models can be swapped by a setting | The same tests pass with each provider, with no change in the backend or web app |
 | F9 | A timer can start runs | With the interval set, a run starts with no press. With it empty, none does |
 | F10 | Nothing is written to a lead's profile without the broker | Suggestions still need **Apply** |
+| F11 | A team leader edits their team's points from the site | The next press scores that team's open leads with the new points, with no new model calls, and no other team changes |
 
 ### Non-functional
 
@@ -283,6 +287,24 @@ Rounded to a whole number, then: **Hot** 70 or more, **Warm** 40 to 69, **Cold**
   because every model tested fails on it. Plain English is scored normally.
 - A lead with no readable client message has **no score**, not 50. *Assumed*
 
+### Editing the points
+
+The tables above are the starting points. A settings page changes them ([ADR 7](../adr/0007-editable-points.md)).
+
+- **What can change:** the points of each intent and detail, the most a lead can get from details, and the
+  fast reply points. Whole numbers, from −50 to +50 for an intent and from 0 to 50 for the rest. *Assumed*
+- **What cannot:** the starting 50, the Hot and Warm limits, the 48 hours, and the special rules for
+  `opt_out_or_complaint` and `wrong_number_or_invalid`. *Assumed*
+- **The sign decides fading.** Positive points fade and negative points stay, also after an edit.
+- **When it applies:** from the next press, to the team's open leads. Messages are not read again, so it costs nothing.
+- **History:** each save is a new version with who and when. A score keeps the version it was made with, so an
+  old score can always be explained. One button brings back the thesis points.
+- **Who:** each team leader edits the points for their own team. *Confirmed.* Brokers can see their team's
+  points but not change them. *Assumed*
+- **Which points a lead gets:** those of the team its broker is in when the run happens. A broker with no team
+  gets the thesis points. So the same chat can score differently in two teams, and scores are only compared
+  inside a team.
+
 ### Worked examples
 
 | Lead | Calculation | Result |
@@ -309,6 +331,8 @@ erDiagram
     scoring_runs ||--o{ lead_scores : "produces"
     leads ||--o{ lead_scores : "scored in"
     leads |o--o| lead_scores : "current score"
+    scoring_rules |o--o{ lead_scores : "points used"
+    users |o--o{ scoring_rules : "saves"
     users |o--o{ scoring_runs : "starts"
     scoring_runs {
         string id PK
@@ -340,7 +364,17 @@ erDiagram
         json contributions "code, points, time, message id"
         json features "inputs as known at that time"
         string rulesVersion
+        string rulesId FK "null for the thesis points"
         datetime scoredAt
+    }
+    scoring_rules {
+        string id PK
+        string brokerageId FK
+        string teamId FK
+        int version "1, 2, 3 per team"
+        json points
+        string savedById FK
+        datetime savedAt
     }
 ```
 
@@ -348,7 +382,9 @@ erDiagram
   transaction, because the lead list already sorts by it.
 - `message_analyses` keeps its shape. Its intent and slot values only gain new names.
 - `lead_scores` is add-only. It is the history behind the trend and the training data for M2 V2.
-- **Constraints:** one `lead_scores` row per run and lead. Both new tables have `brokerageId`, a
+- `scoring_rules` is add-only too. A team's newest version is the one in use. With no row, the thesis points apply.
+- **Constraints:** one `lead_scores` row per run and lead, and one `scoring_rules` row per team and
+  version. All three new tables have `brokerageId`, a
   row-level security policy and grants, like every other table.
 - **Indexes:** `scoring_runs (brokerageId, status)`, `scoring_runs (brokerageId, startedAt)`,
   `lead_scores (brokerageId, leadId, scoredAt)`.
@@ -368,6 +404,9 @@ the detailed reference.
 | `POST /scoring-runs` | Broker, team leader | `202` with the run. No body: the caller's role sets the scope |
 | `GET /scoring-runs/latest` | Broker, team leader | The newest run that covers the caller, or `null` |
 | `GET /scoring-runs/:id` | Anyone the run covers, or its starter | The run. `404` for everyone else |
+
+| `GET /scoring-rules` | Broker, team leader | The points of the caller's team, their version, who saved them and when, and the thesis points |
+| `PUT /scoring-rules` | Team leader | Saves a new version for their team. `400` when a value is out of range, `409` when someone else saved first |
 
 | Error on `POST` | Code | Meaning |
 |---|---|---|
@@ -412,7 +451,7 @@ run. `score` stays for existing callers. The lead page also gets the last 7 scor
   message stays unread. Only `504` counts as one of its 3 attempts.
 - New `abstain_reason` values: `arabizi` and `invalid_output`.
 
-**Jev** gets one yes/no question per intent, all in one request, with the definitions from the project's
+**Jev** gets one yes/no question per intent, all in one request to OpenRouter's Decisions API, with the definitions from the project's
 labelling prompt. An intent passes at 0.70. At most two are kept, following the labelling rules: rejections
 first, then the most likely. `other` is dropped when anything else passes. `listing_forward` is not asked.
 
@@ -439,7 +478,8 @@ it passed. It is not a probability.
 and the known client and broker names are replaced first. Requests ask OpenRouter for providers that do not
 store data. Whether both models have such a provider is *Open* and is checked in milestone 2.
 
-**Limit of redaction:** a third person's name typed in a chat is not caught. That is acceptable for invented
+**Limit of redaction:** a third person's name typed in a chat is not caught, and neither is a known name written
+in the other alphabet. That is acceptable for invented
 chats. Real chats need a stronger remover and client consent first
 ([ADR 6](../adr/0006-demo-data-and-privacy.md)).
 
@@ -482,7 +522,7 @@ messages to review.
 
 | Level | Covers |
 |---|---|
-| Unit, backend | Every points row, fading at 0, 24, 48 and 96 hours, bucket edges 39/40 and 69/70, repeats, do-not-contact, reasons, all worked examples |
+| Unit, backend | Every points row, edited points, fading at 0, 24, 48 and 96 hours, bucket edges 39/40 and 69/70, repeats, do-not-contact, reasons, all worked examples |
 | Unit, M1 | Cleaning, Arabizi against plain English, redaction, amounts such as "2 مليون" and "مليون ونص", spans that are not in the message |
 | Contract, M1 | The same test set runs against every provider. OpenRouter is replaced by a fake server that also returns errors, delays and bad JSON |
 | Integration, backend | Real PostgreSQL: scope per role, two presses at once, crash and resume, attempts, no leak between brokerages |
@@ -524,7 +564,6 @@ Prices were read on 2026-12-25 from [OpenAI](https://developers.openai.com/docs/
 |---|---|
 | Neither model has been measured on Egyptian real-estate chat | Measure in milestone 2, before any screen is built on them |
 | The 0.70 threshold came from an older Jev version | Recheck it in milestone 2 |
-| Jev's OpenRouter endpoint is marked alpha and may change | One small adapter, a pinned version, contract tests |
 | A wrong "opt out" sets a good lead to 0 | The reason and its message are shown, and later interest from the client lifts it |
 | Work runs inside the backend, so a restart stops a run | Accepted: messages stay unread and the next press continues. Revisit with several backend servers |
 | The existing limit of 100 requests a minute counts per address, and an office can share one | Progress is polled every 3 seconds and gets its own limit |
@@ -542,19 +581,22 @@ Each milestone is one pull request, shown to the owner before the next begins.
 - [x] Done when all existing tests pass and the demo still runs with no key
 
 **2. Models**
-- [ ] Jev and GPT providers, with fake-server tests
-- [ ] Backend sends the client's and broker's names as `redact_terms`
-- [ ] Live check, data-retention check and quality report on invented messages
-- [ ] Needs from the owner: an OpenRouter key with a spending limit
+- [x] Jev and GPT providers, with fake-server tests
+- [x] Backend sends the client's and broker's names as `redact_terms`
+- [x] Live check, data-retention check and [quality report](../../ml/m1-fastapi/eval/results.md) on invented messages
+- [x] Needs from the owner: an OpenRouter key with a spending limit
 
 **3. Scoring**
 - [ ] Score rules with the worked examples as tests
 - [ ] Runs: scope, overlap, progress, resume. Reading moves from logging to the press
+- [ ] A provider outage does not use up a message's 3 attempts
 - [ ] New fields on the lead endpoints
+- [ ] Points table saved per team, with versions and its endpoints
 
 **4. Screens and demo**
 - [ ] Button and progress on the leads and team leads pages. Scores, reasons and filters switched on
 - [ ] English and Arabic text for the reasons
+- [ ] Settings page to edit the points
 - [ ] Invented demo chats, end-to-end tests, updated demo guide
 
 **5. Timer and publishing**

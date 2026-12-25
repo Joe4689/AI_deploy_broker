@@ -1,6 +1,6 @@
 import pytest
 
-from app.providers import KeywordIntentProvider, RuleSlotProvider
+from app.keywords import KeywordIntentProvider, RuleSlotProvider
 from app.schemas import INTENTS, SLOTS
 from app.text import normalize_text
 
@@ -14,7 +14,7 @@ def intents(text):
 
 def slots(text):
     normalized = normalize_text(text)[0]
-    found = RuleSlotProvider().extract([], normalized)
+    found = RuleSlotProvider().extract([], normalized, None).slots
     assert all(slot.name in SLOTS for slot in found)
     # Every span is really in the message
     assert all(slot.raw in normalized for slot in found)
@@ -67,5 +67,5 @@ def test_slots(text, expected):
 
 
 def test_a_foreign_amount_is_not_marked_as_egp():
-    found = RuleSlotProvider().extract([], "budget 200k usd")
+    found = RuleSlotProvider().extract([], "budget 200k usd", None).slots
     assert [slot.unit for slot in found if slot.name == "total_price"] == ["USD"]

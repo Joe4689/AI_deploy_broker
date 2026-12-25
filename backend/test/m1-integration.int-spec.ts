@@ -499,6 +499,12 @@ describe('M1 Message Understanding Integration (Integration)', () => {
       sender: 'client',
       text: 'طب ممكن 2 مليون تقسيط؟',
     });
+    expect(m1Req.body.redact_terms).toEqual([
+      'M1 Test Lead',
+      'M1',
+      'Amr Hassan',
+      'Amr',
+    ]);
     expect(m1Req.body.context).toEqual([
       { role: 'client', text: 'wa-msg-2' },
       { role: 'broker', text: 'wa-msg-3' },

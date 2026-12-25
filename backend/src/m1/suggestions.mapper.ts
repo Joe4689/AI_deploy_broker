@@ -34,9 +34,15 @@ export interface MapSuggestionsResult {
 // Maps, not object literals: an M1 value like "constructor" must not hit Object.prototype
 const PROPERTY_TYPE_MAP = new Map<string, PropertyType>([
   ['villa', PropertyType.VILLA],
+  ['standalone_villa', PropertyType.VILLA],
+  ['twin_house', PropertyType.TWIN_HOUSE],
   ['apartment', PropertyType.APARTMENT],
   ['duplex', PropertyType.DUPLEX],
   ['townhouse', PropertyType.TOWNHOUSE],
+  ['penthouse', PropertyType.PENTHOUSE],
+  ['chalet', PropertyType.CHALET],
+  ['office', PropertyType.OFFICE],
+  ['retail', PropertyType.RETAIL],
 ]);
 
 const LOCATION_MAP = new Map<string, string>([

@@ -22,10 +22,14 @@ cd team-leader && npm ci
 ```
 
 ```bash
-cd ml/m1-fastapi && uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt
+cd ml/m1-fastapi && uv venv .venv && uv pip install -r requirements.txt
 ```
 
-No `.env` and no database install are needed for the demo.
+No `.env` and no database install are needed for the demo. Without a key, a word list reads the messages.
+
+**To read messages with Jev and GPT,** copy `ml/m1-fastapi/.env.example` to `ml/m1-fastapi/.env`, set
+`M1_INTENT_PROVIDER=jev` and `M1_SLOT_PROVIDER=gpt`, and add your OpenRouter key. Git ignores this file. Type
+only invented messages: the text goes to OpenRouter.
 
 ## Run it (two terminals)
 
@@ -43,7 +47,7 @@ Swagger UI : http://localhost:3000/api/docs
 Password   : Demo-xxxxxxxx   (all seeded users)
 Brokers    : broker1.cairo@brokeriq.com, broker2.cairo@brokeriq.com
 Team leader: leader.cairo@brokeriq.com
-AI suggestions: on (M1 at http://127.0.0.1:<port>)
+AI suggestions: on (M1 at http://127.0.0.1:<port>, read by jev-1.16+q2 and gpt-6-luna+p3)
 ```
 
 `DEMO_PASSWORD=YourChoice npm run demo` picks the password. Ctrl+C stops everything and deletes
@@ -83,7 +87,7 @@ Open http://localhost:5173 and sign in with a seeded user and the printed passwo
 
 ## What is not connected yet (shown honestly in the UI)
 
-- Lead score / hot-warm-cold (M2) — scores show "—".
+- Lead score / hot-warm-cold (M2) — scores show "—". See the [plan](scoring/plan.md).
 - Copilot answers and drafted replies — "Copilot is not connected yet".
 - Sending real WhatsApp messages (Twilio) — messages are logged on the lead, not sent.
 

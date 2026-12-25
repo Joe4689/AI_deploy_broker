@@ -32,7 +32,7 @@ BrokerIQ is an AI-powered CRM for Egyptian real estate brokerages (B2B SaaS). Th
    - `NOTIFICATIONS_SCHEDULER_ENABLED`: (Optional) Enable or disable in-app notification and reminder scheduler cron jobs (default: `true`; set to `false` in tests/worker environments).
    - `M1_URL`: (Optional) Base HTTP/HTTPS URL for the M1 message-understanding service (e.g. `http://localhost:8000`). If unset, inbound client messages are logged without AI analysis.
    - `M1_API_TOKEN`: (Optional) Shared secret sent as `X-Internal-Token` to M1 when set.
-   - `M1_TIMEOUT_MS`: (Optional) Timeout in milliseconds for M1 `/v1/analyze` requests (`500`–`30000`, default: `5000`).
+   - `M1_TIMEOUT_MS`: (Optional) Timeout in milliseconds for M1 `/v1/analyze` requests (`500`–`30000`, default: `5000`). Use `20000` when M1 uses a hosted model.
    > Note: Storage environment variables are optional. If bucket or credentials are not configured, the application still boots normally; document endpoints return 503 (`File storage is not configured`). Credentials are never logged.
 
 You can generate the required 32-byte base64 secrets using:
@@ -94,7 +94,7 @@ BrokerIQ optionally connects to the M1 FastAPI service (`ml/m1-fastapi/`) to ext
   1. Log an inbound client message via `POST /api/v1/leads/:id/activities` (`type: "WHATSAPP"`, `direction: "INBOUND"`, `content`). The backend persists a `MessageAnalysis` row and calls M1 inline (with a cron retry for `PENDING` rows).
   2. Review unresolved suggestions via `GET /api/v1/leads/:id/ai-suggestions` (assignee or their team leader). Abstained analyses return `suggestions: []` with `needsReview: true`.
   3. Confirm selected fields via `POST /api/v1/leads/:id/ai-suggestions/:analysisId/apply` (assignee only) or mark reviewed/ignored via `POST /api/v1/leads/:id/ai-suggestions/:analysisId/dismiss`.
-- **Demo:** `npm run demo` automatically starts M1 when `ml/m1-fastapi/.venv/bin/python` exists (wiring `M1_URL` and a per-run `M1_API_TOKEN`); otherwise it runs the API with AI suggestions off.
+- **Demo:** `npm run demo` automatically starts M1 when `ml/m1-fastapi/.venv` exists (wiring `M1_URL` and a per-run `M1_API_TOKEN`); otherwise it runs the API with AI suggestions off.
 
 ## API & Documentation
 

@@ -18,7 +18,7 @@ uvicorn app.main:app --reload --port 8000
 - Tests: `pytest -q`
 
 Without `python3-venv`, create the environment with [uv](https://docs.astral.sh/uv/) instead:
-`uv venv .venv && VIRTUAL_ENV=.venv uv pip install -r requirements.txt`.
+`uv venv .venv && uv pip install -r requirements.txt`.
 
 ## Service token
 
@@ -30,18 +30,41 @@ See [`CONTEXT.md`](CONTEXT.md) for the full contract with the backend, and the
 
 ## Settings
 
-| Setting | Available now | Default | Planned |
-|---|---|---|---|
-| `M1_INTENT_PROVIDER` | `keywords` | `keywords` | `jev`, `marbert` |
-| `M1_SLOT_PROVIDER` | `rules` | `rules` | `gpt`, `marbert` |
+| Setting | Values | Default |
+|---|---|---|
+| `M1_INTENT_PROVIDER` | `keywords`, `jev` | `keywords` |
+| `M1_SLOT_PROVIDER` | `rules`, `gpt` | `rules` |
+| `OPENROUTER_API_KEY` | Needed for `jev` and `gpt` | |
+| `M1_API_TOKEN` | Needed for `jev` and `gpt`, so that only the backend can spend the key's credit | |
 
-Any other value stops the service at start, so a typo never changes the model silently.
+- `keywords` and `rules` are word lists and patterns, **not AI models**. They let the demo and the tests run
+  with no key, and they miss anything phrased in a way they do not list.
+- `jev` is Jev 1.16 and `gpt` is GPT-6 Luna, both through OpenRouter. They cost money per message.
+- `marbert` is planned for both settings.
 
-## What it does today
+Any wrong or missing setting stops the service at start, so a typo never changes the model silently.
 
-`keywords` and `rules` are word lists and patterns, **not AI models**. They let the demo and the tests run
-with no key, and they miss anything phrased in a way they do not list. Every result names the provider that
-made it. Nothing is sent outside this process.
+### Turn on the hosted models
+
+1. Create an [OpenRouter key](https://openrouter.ai/settings/keys) with a credit limit.
+2. Copy `.env.example` to `.env`, which git ignores. Set the two providers to `jev` and `gpt`, and add the key.
+3. Run `npm run demo` in `backend/`. It prints which models read the messages.
+
+Without the demo script, start the service with `uvicorn app.main:app --port 8000 --env-file .env`, and set
+`M1_TIMEOUT_MS=20000` in the backend: M1 waits up to 12 seconds for a model.
+
+## Measure quality
+
+```bash
+python -m eval.run --out report.md
+```
+
+This reads 245 invented messages with known answers ([`eval/messages.jsonl`](eval/messages.jsonl)) with the
+providers chosen in the environment, and reports results per intent and slot, time and cost. With hosted
+models it spends credit, so it is never part of the automatic tests. It stops at $0.05 unless `--max-cost` says
+otherwise, and `--every 5` reads only every fifth message.
+
+The last results are in [`eval/results.md`](eval/results.md).
 
 ## Code
 
@@ -50,5 +73,11 @@ made it. Nothing is sent outside this process.
 | `app/schemas.py` | Request and response, the 24 intents and the 13 slots |
 | `app/text.py` | Cleaning, Arabizi detection, redaction |
 | `app/amounts.py` | Reading amounts such as "مليون ونص" and "3-5 million" |
-| `app/providers.py` | Intent and slot providers, and the settings that choose them |
+| `app/vocabulary.py` | Known property types, places, projects and currencies |
+| `app/providers.py` | What M1 needs from any model, and the three ways one can fail |
+| `app/keywords.py` | The `keywords` and `rules` providers |
+| `app/jev.py` | The question asked for each intent |
+| `app/gpt.py` | The slot prompt, and the checks on every slot it returns |
+| `app/openrouter.py` | The only place that calls outside |
+| `app/settings.py` | Chooses the providers |
 | `app/analysis.py` | One message in, one checked reading out |
