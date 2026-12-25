@@ -6,7 +6,7 @@ Measured on 2026-12-25 through OpenRouter, with 245 invented messages. Made with
 |---|---:|---:|
 | Every intent in the message right | 25% (61 of 241) | **88%** (212 of 241) |
 | Intent F1 | 0.43 | **0.94** |
-| Slots found with the right value | 66% (49 of 74) | **95%** (71 of 75) |
+| Slots found with the right value | 67% (50 of 75) | **95%** (71 of 75) |
 | Sent to a person for review | 125 | **13** |
 | Typical time per message | 0.01 s | under 1 s |
 | Cost per 1,000 messages | $0 | about $0.18 |
