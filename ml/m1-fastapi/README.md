@@ -61,7 +61,8 @@ python -m eval.run --out report.md
 
 This reads 245 invented messages with known answers ([`eval/messages.jsonl`](eval/messages.jsonl)) with the
 providers chosen in the environment, and reports results per intent and slot, time and cost. With hosted
-models it spends credit, so it is never part of the automatic tests.
+models it spends credit, so it is never part of the automatic tests. It stops at $0.05 unless `--max-cost` says
+otherwise, and `--every 5` reads only every fifth message.
 
 ## Code
 

@@ -3,8 +3,8 @@
     python -m eval.run                 # the providers in the environment or .env settings
     python -m eval.run --out report.md
 
-With hosted providers this calls OpenRouter and costs money (see the report's cost line), so it is
-run by hand and never in CI. The messages are invented: no real client text is used.
+With hosted providers this calls OpenRouter and costs money, so it is run by hand and never in CI.
+It stops at --max-cost. The messages are invented: no real client text is used.
 """
 from __future__ import annotations
 
@@ -25,6 +25,8 @@ MESSAGES = Path(__file__).with_name("messages.jsonl")
 # "Tomorrow" in the messages is counted from here: a Friday, noon in Cairo
 MESSAGE_TIME = "2026-12-25T12:00:00+02:00"
 THRESHOLDS = (0.5, 0.6, 0.7, 0.8, 0.9)
+# Counted for a call that reports no cost but may still be charged, such as one that timed out
+UNKNOWN_COST = 0.001
 
 
 class CallLog(logging.Handler):
@@ -36,6 +38,8 @@ class CallLog(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         _, outcome, _, cost = record.args
+        if cost is None and outcome in ("200", "timeout"):
+            cost = UNKNOWN_COST
         self.cost += cost or 0
         self.outcomes[outcome] += 1
 
@@ -55,7 +59,8 @@ def value_text(clean) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, help="also write the report to this file")
-    parser.add_argument("--limit", type=int, help="use only the first N messages")
+    parser.add_argument("--every", type=int, default=1, help="use only every Nth message, for a cheap first look")
+    parser.add_argument("--max-cost", type=float, default=0.05, help="stop at about this many dollars")
     options = parser.parse_args()
 
     calls = CallLog()
@@ -65,9 +70,11 @@ def main() -> None:
     logger.propagate = False
 
     intent_provider, slot_provider = load_providers()
-    rows = [json.loads(line) for line in MESSAGES.read_text(encoding="utf-8").splitlines()][: options.limit]
+    rows = [json.loads(line) for line in MESSAGES.read_text(encoding="utf-8").splitlines()][:: options.every]
 
     def read(row):
+        if calls.cost >= options.max_cost:
+            return None
         started = time.perf_counter()
         request = AnalyzeRequest(text=row["text"], timestamp=MESSAGE_TIME)
         try:
@@ -77,6 +84,8 @@ def main() -> None:
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(read, rows))
+    skipped = results.count(None)
+    rows, results = zip(*((row, result) for row, result in zip(rows, results) if result))
 
     failed = [result for result, _ in results if isinstance(result, Exception)]
     read_rows = [(row, result) for row, (result, _) in zip(rows, results) if not isinstance(result, Exception)]
@@ -122,7 +131,7 @@ def main() -> None:
     lines = [
         "# M1 quality on invented messages", "",
         f"- Intents: `{intent_provider.version}`. Slots: `{slot_provider.version}`. Date: {time.strftime('%Y-%m-%d')}.",
-        f"- {len(rows)} messages, {len(failed)} not read. Failures: {dict(Counter(str(e) or 'timeout' for e in failed))}",
+        f"- {len(rows)} messages, {len(failed)} not read, {skipped} skipped at the cost limit. Failures: {dict(Counter(str(e) or 'timeout' for e in failed))}",
         f"- Exactly the right intents: **{rate(exact, counted)}** ({exact} of {counted})",
         f"- Intent F1: **{f1(total['right'], total['extra'], total['missed']):.2f}** over all, {macro:.2f} averaged per intent",
         f"- Slots found with the right value: **{rate(slot_tally['right'], slot_tally['right'] + slot_tally['missed'])}** "
