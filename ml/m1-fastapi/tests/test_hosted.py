@@ -36,9 +36,10 @@ def gpt_content(text):
     return {"choices": [{"finish_reason": "stop", "message": {"content": text}}]}
 
 
-def gpt_answer(*slots, ambiguous=(), finish="stop"):
+def gpt_answer(*slots, ambiguous=(), finish="stop", **fields):
     content = json.dumps({
-        **{name: [{"span": span, "value": value} for slot, span, value in slots if slot == name] for name in SLOTS},
+        **{name: [{"span": span, "value": value, **fields} for slot, span, value in slots if slot == name]
+           for name in SLOTS},
         "ambiguous": list(ambiguous),
     })
     return {"choices": [{"finish_reason": finish, "message": {"content": content}}]}
@@ -187,12 +188,15 @@ def test_logs_never_hold_text_or_the_key(caplog):
     ("من 3 ل 5 مليون", ("total_price", "3 ل 5 مليون", "3000000-5000000"),
      {"min": 3_000_000, "max": 5_000_000}, "EGP", CONFIRMED),
     ("budget 200k usd", ("total_price", "200k", "200000"), 200_000, "USD", CONFIRMED),
+    ("القسط 250 الف كل 3 شهور", ("monthly_installment", "250 الف كل 3 شهور", "250000"), 250_000, "EGP", CONFIRMED),
+    ("20k per month", ("monthly_installment", "20k per month", "20000"), 20_000, "EGP", CONFIRMED),
     ("مقدم 10%", ("down_payment", "10%", "10%"), 10, "%", CONFIRMED),
     ("مقدم 10 في المية", ("down_payment", "10 في المية", "10%"), 10, "%", UNCONFIRMED),
     ("3 غرف", ("bedrooms", "3 غرف", "3"), 3, None, CONFIRMED),
     ("أوضتين", ("bedrooms", "أوضتين", "2"), 2, None, CONFIRMED),
     ("تلات غرف", ("bedrooms", "تلات غرف", "3"), 3, None, UNCONFIRMED),
     ("150 متر", ("area_m2", "150 متر", "150"), 150, "m2", CONFIRMED),
+    ("60 sqm max", ("area_m2", "60 sqm max", "0-60"), 60, "m2", CONFIRMED),
     ("عايز Villa", ("property_type", "villa", "villa"), "villa", None, CONFIRMED),
     ("عايز مكتب", ("property_type", "مكتب", "office"), "office", None, UNCONFIRMED),
     ("في التجمع", ("location", "التجمع", "Fifth Settlement"), "loc_tagamoa", None, CONFIRMED),
@@ -228,3 +232,18 @@ def test_gpt_keeps_two_places_and_drops_repeats():
     )
     assert [slot.clean for slot in result.slots] == ["loc_tagamoa", "Al Rehab"]
     assert result.warnings == ["ambiguous_value"]
+
+
+@pytest.mark.parametrize("period, kept", [
+    ("quarterly", "quarterly"), ("semi_annual", "semi_annual"), ("not_stated", None), ("weekly", None), (3, None),
+])
+def test_gpt_installment_period(period, kept):
+    result, _ = ask_gpt("القسط 45 ألف", ("monthly_installment", "45 ألف", "45000"), period=period)
+    assert [(slot.clean, slot.period) for slot in result.slots] == [(45_000, kept)]
+
+
+def test_only_an_installment_has_a_period():
+    result, client = ask_gpt("مقدم 45 ألف", ("down_payment", "45 ألف", "45000"), period="monthly")
+    assert result.slots[0].period is None
+    lists = json.loads(client.requests[0].content)["response_format"]["json_schema"]["schema"]["properties"]
+    assert [name for name in SLOTS if "period" in lists[name]["items"]["required"]] == ["monthly_installment"]

@@ -1,7 +1,7 @@
 """The HTTP contract with the BrokerIQ backend. The backend keeps the same lists in m1.types.ts."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -21,6 +21,9 @@ SLOTS = [
     "monthly_installment", "bedrooms", "area_m2", "currency", "finishing",
     "payment_type", "delivery_date", "meeting_datetime",
 ]
+# How often a "monthly_installment" is paid. The slot keeps its thesis name
+Period = Literal["monthly", "quarterly", "semi_annual", "yearly"]
+PERIODS = get_args(Period)
 
 
 class AnalyzeRequest(BaseModel):
@@ -57,6 +60,9 @@ class Slot(BaseModel):
     raw: str
     clean: Any = Field(description='A single value, or a range: {"min": 3000000, "max": 5000000}')
     unit: str | None = None
+    period: Period | None = Field(
+        default=None, description="How often an installment is paid, when the client says it",
+    )
     confidence: float = Field(ge=0, le=1)
     source: str = "model+rule"
 

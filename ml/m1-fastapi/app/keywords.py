@@ -7,7 +7,7 @@ from .amounts import LARGEST_M_AS_MILLION, find_amounts
 from .providers import Context, IntentResult, SlotResult
 from .schemas import INTENTS, Slot
 from .text import fold
-from .vocabulary import LOCATIONS, PAYMENT_TYPES, PROJECTS, PROPERTY_TYPES, lookup, written_currency
+from .vocabulary import LOCATIONS, PAYMENT_TYPES, PROJECTS, PROPERTY_TYPES, lookup, written_currency, written_period
 
 # --- Intents -----------------------------------------------------------------------------------
 
@@ -103,7 +103,7 @@ _SMALLEST_BARE_AMOUNT = 10_000
 
 class RuleSlotProvider:
     name = "rules"
-    version = "rules-2.1.0"
+    version = "rules-2.2.0"
 
     def extract(self, context: Context, current: str, timestamp: str | None) -> SlotResult:
         text = fold(current)
@@ -168,7 +168,10 @@ class RuleSlotProvider:
                 continue
             raw = current[amount.start : amount.end + (percent.end() if percent else 0)]
             unit = "%" if percent else currency
-            slots.append(Slot(name=name, raw=raw, clean=amount.value, unit=unit, confidence=0.84, source="rule"))
+            period = written_period(current) if name == "monthly_installment" else None
+            slots.append(Slot(
+                name=name, raw=raw, clean=amount.value, unit=unit, period=period, confidence=0.84, source="rule",
+            ))
         if written:
             code, start, end = written
             slots.append(Slot(name="currency", raw=current[start:end], clean=code, confidence=0.94, source="rule"))

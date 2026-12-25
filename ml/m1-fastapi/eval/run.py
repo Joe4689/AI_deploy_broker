@@ -52,8 +52,9 @@ def f1(right: int, extra: int, missed: int) -> float:
     return 2 * right / (2 * right + extra + missed) if right else 0.0
 
 
-def value_text(clean) -> str:
-    return f"{clean['min']}-{clean['max']}" if isinstance(clean, dict) else str(clean)
+def value_text(slot) -> str:
+    value = f"{slot.clean['min']}-{slot.clean['max']}" if isinstance(slot.clean, dict) else str(slot.clean)
+    return f"{value} {slot.period}" if slot.period else value
 
 
 def main() -> None:
@@ -109,7 +110,7 @@ def main() -> None:
             wrong.append((row["text"], row["intents"] or [f"not {i}" for i in row["not_intents"]], result))
 
         expected = Counter((name, value) for name, value in row.get("slots", []))
-        found = Counter((slot.name, value_text(slot.clean)) for slot in result.slots)
+        found = Counter((slot.name, value_text(slot)) for slot in result.slots)
         slots_before = slot_tally["missed"] + slot_tally["extra"]
         for name, value in expected:
             names = slot_names.setdefault(name, Counter())

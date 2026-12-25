@@ -3,6 +3,7 @@ import pytest
 from app.keywords import KeywordIntentProvider, RuleSlotProvider
 from app.schemas import INTENTS, SLOTS
 from app.text import normalize_text
+from app.vocabulary import written_period
 
 
 def intents(text):
@@ -69,3 +70,18 @@ def test_slots(text, expected):
 def test_a_foreign_amount_is_not_marked_as_egp():
     found = RuleSlotProvider().extract([], "budget 200k usd", None).slots
     assert [slot.unit for slot in found if slot.name == "total_price"] == ["USD"]
+
+
+@pytest.mark.parametrize("text, period", [
+    ("القسط 20 ألف في الشهر", "monthly"), ("قسط شهري 20 ألف", "monthly"), ("20k per month", "monthly"),
+    ("القسط 45 ألف ربع سنوي", "quarterly"), ("45 ألف كل 3 شهور", "quarterly"), ("45k quarterly", "quarterly"),
+    ("نص سنوي", "semi_annual"), ("كل ٦ شهور", "semi_annual"), ("every six months", "semi_annual"),
+    ("قسط سنوي", "yearly"), ("400k a year", "yearly"), ("القسط 45 ألف", None), ("على 7 سنين", None),
+])
+def test_installment_period(text, period):
+    assert written_period(normalize_text(text)[0]) == period
+
+
+def test_the_period_is_kept_with_the_installment_only():
+    found = RuleSlotProvider().extract([], "مقدم 600 ألف وقسط 90 ألف ربع سنوي", None).slots
+    assert [(slot.name, slot.period) for slot in found] == [("down_payment", None), ("monthly_installment", "quarterly")]

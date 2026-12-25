@@ -243,3 +243,13 @@
 {"text": "مش عايز أشتري دلوقتي، يمكن السنة الجاية", "intents": ["timeline_postponement"]}
 {"text": "الشقة دي لأ، بس وريني غيرها", "intents": [], "not_intents": ["not_interested", "opt_out_or_complaint"], "slots": [["property_type", "apartment"]]}
 {"text": "I'm not cancelling, just running late", "intents": [], "not_intents": ["meeting_cancellation"]}
+{"text": "عايز فيلا دورين 220 متر في زايد بميزانية 11 مليون، 4 اوض و 3 حمامات وجنينة وبسين", "intents": ["property_search"], "slots": [["property_type", "villa"], ["area_m2", "220"], ["location", "loc_sheikh_zayed"], ["total_price", "11000000"], ["bedrooms", "4"]]}
+{"text": "أقدر أدفع قسط 30 ألف في الشهر", "intents": ["financing"], "slots": [["monthly_installment", "30000 monthly"]]}
+{"text": "القسط 45 ألف كل 3 شهور مناسب ليا", "intents": ["financing"], "slots": [["monthly_installment", "45000 quarterly"]]}
+{"text": "معايا 600 ألف مقدم والباقي 90 ألف ربع سنوي", "intents": ["financing"], "slots": [["down_payment", "600000"], ["monthly_installment", "90000 quarterly"]]}
+{"text": "I can pay 1.5M down and 200k every six months", "intents": ["financing"], "slots": [["down_payment", "1500000"], ["monthly_installment", "200000 semi_annual"]]}
+{"text": "قسط 400 ألف في السنة كويس ليا", "intents": ["financing"], "slots": [["monthly_installment", "400000 yearly"]]}
+{"text": "أنا ساكن في مدينة نصر وعايز شقة في التجمع", "intents": ["property_search"], "slots": [["location", "loc_tagamoa"], ["property_type", "apartment"]]}
+{"text": "عايز دوبلكس 180 متر بجنينة 60 متر", "intents": ["property_search"], "slots": [["property_type", "duplex"], ["area_m2", "180"]]}
+{"text": "محتاج تاون هاوس على المحارة استلام 2027", "intents": ["property_search"], "slots": [["property_type", "townhouse"], ["finishing", "plastered"], ["delivery_date", "2027"]]}
+{"text": "عايز شقة مفروشة 3BR بحد أقصى 6 مليون", "intents": ["property_search"], "slots": [["property_type", "apartment"], ["finishing", "furnished"], ["bedrooms", "3"], ["total_price", "6000000"]]}

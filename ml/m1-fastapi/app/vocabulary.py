@@ -72,3 +72,27 @@ def written_currency(text: str) -> tuple[str, int, int] | None:
         return None
     _, code, match = min(found, key=lambda item: item[0])
     return code, match.start(), match.end()
+
+
+# In this order because "نص سنوي" and "ربع سنوي" also hold "سنوي"
+_PERIODS = {
+    "semi_annual": r"نصف? سنوي|كل\s*(?:6|ست)\s*(?:شهور|اشهر)|semi[- ]?annual|every\s*(?:6|six) months",
+    "quarterly": r"ربع سنوي|كل\s*(?:3|تلات|ثلاث)\s*(?:شهور|اشهر)|quarter|every\s*(?:3|three) months",
+    "monthly": r"شهري|في الشهر|كل شهر|monthly|(?:per|a|every) month",
+    "yearly": r"سنوي|في السنه|في السنة|كل سنه|كل سنة|yearly|annual|(?:per|a|every) year",
+}
+
+
+def written_period(text: str) -> str | None:
+    """How often an installment is paid, when a text says it."""
+    folded = fold(text)
+    return next((period for period, pattern in _PERIODS.items() if re.search(pattern, folded)), None)
+
+
+def without_period(text: str) -> str:
+    """The text without its period, so that "250 ألف كل 3 شهور" holds one amount and not two."""
+    folded = fold(text)
+    for pattern in _PERIODS.values():
+        if match := re.search(pattern, folded):
+            return f"{text[: match.start()]} {text[match.end() :]}"
+    return text

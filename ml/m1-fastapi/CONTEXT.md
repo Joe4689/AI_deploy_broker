@@ -35,7 +35,7 @@ and decides what to do with it. How to run it is in the [README](README.md).
   "intent_provider": "keywords",
   "intent_provider_version": "keywords-2.0.0",
   "calibration_version": "none",
-  "model_version": "rules-2.0.0",
+  "model_version": "rules-2.2.0",
   "normalizer_version": "normalizer-2.0.0",
   "trace_id": "tr_abc123"
 }
@@ -43,6 +43,8 @@ and decides what to do with it. How to run it is in the [README](README.md).
 
 - `intent_scores` holds every intent. It is shortened here.
 - `clean` is one value or a range. `raw` is the exact text, after cleaning.
+- A `monthly_installment` slot also has `period`: `monthly`, `quarterly`, `semi_annual`, `yearly`, or null when the
+  client does not say. Its `clean` is the amount per period, never converted to a month. Other slots have null.
 - `model_version` is the version of the slot provider.
 - `other` is a valid intent, not an abstention.
 
