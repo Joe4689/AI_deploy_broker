@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   areaKeyToString,
   mapLead,
+  mapScore,
   mapStatusToOutcome,
   mapStatusToStage,
   mapStageToStatus,
@@ -11,6 +12,7 @@ import {
   toPropertyType,
   toUnitType,
   type BackendLeadDto,
+  type BackendLeadScoringDto,
 } from './mappers';
 
 describe('live mappers', () => {
@@ -109,5 +111,66 @@ describe('live mappers', () => {
     expect(lead.slots.unit?.value).toEqual({ kind: 'unit', unitType: 'villa', bedrooms: 3 });
     expect(lead.slots.budget?.value).toEqual({ kind: 'budget', min: 6_000_000, max: 7_500_000 });
     expect(lead.waiting.kind).toBe('no_first_reply');
+  });
+
+  const lead = (patch: Partial<BackendLeadDto>): BackendLeadDto => ({
+    id: 'lead-1',
+    fullName: 'Test Lead',
+    phone: '+201001234567',
+    status: 'CONTACTED',
+    priority: 'MEDIUM',
+    score: null,
+    propertyType: null,
+    budgetMin: null,
+    budgetMax: null,
+    preferredAreas: [],
+    nextFollowUpAt: null,
+    lastContactedAt: '2026-12-01T09:00:00.000Z',
+    assignedAt: '2026-12-01T08:00:00.000Z',
+    createdAt: '2026-12-01T07:55:00.000Z',
+    campaign: null,
+    ...patch,
+  });
+  const scoring = (patch: Partial<BackendLeadScoringDto>): BackendLeadScoringDto => ({
+    state: 'SCORED',
+    score: 76,
+    bucket: 'HOT',
+    reasons: [],
+    rulesVersion: 'rules-1',
+    pointsVersion: 0,
+    scoredAt: '2026-12-01T10:00:00.000Z',
+    ...patch,
+  });
+
+  it('maps a score with the points of each reason', () => {
+    const score = mapScore(
+      scoring({
+        reasons: [
+          { code: 'viewing_request', points: 29.5, at: '2026-12-01T09:00:00.000Z' },
+          { code: 'detail_budget', points: 10 },
+        ],
+        trend: [{ score: 50, scoredAt: '2026-12-01T09:00:00.000Z' }, { score: 76, scoredAt: '2026-12-01T10:00:00.000Z' }],
+      }),
+    );
+    expect(score.value).toEqual({ score: 76, bucket: 'hot', trend: [50, 76] });
+    expect(score.note).toBeUndefined();
+    expect(score.reasons?.[0]).toMatchObject({ code: 'intent', params: { intent: 'viewing_request' }, points: 29.5 });
+    expect(score.reasons?.[1]).toMatchObject({ code: 'detail_budget', points: 10 });
+  });
+
+  it('says why a lead has no score', () => {
+    expect(mapScore(null).note).toBe('not_scored');
+    expect(mapScore(scoring({ state: 'NEEDS_REVIEW', score: null, bucket: null })).note).toBe('needs_review');
+    expect(mapScore(scoring({ state: 'NO_MESSAGES', score: null, bucket: null })).note).toBe('no_messages');
+    expect(mapScore(scoring({ state: 'DO_NOT_CONTACT', score: 0, bucket: null })).note).toBe('do_not_contact');
+  });
+
+  it('waits on the broker when the client wrote last, unless the client asked to stop', () => {
+    const lastClientMessageAt = '2026-12-01T10:00:00.000Z';
+    expect(mapLead(lead({ lastClientMessageAt })).waiting.kind).toBe('waiting_on_you');
+    expect(mapLead(lead({ lastClientMessageAt: '2026-12-01T08:30:00.000Z' })).waiting.kind).toBe('no_reply');
+    const stopped = mapLead(lead({ lastClientMessageAt, scoring: scoring({ state: 'DO_NOT_CONTACT', score: 0, bucket: null }) }));
+    expect(stopped.waitingOn).toBe('lead');
+    expect(stopped.needsYouToday).toBe(false);
   });
 });

@@ -26,12 +26,18 @@ export type ReasonCode =
   | 'no_reply_days'
   | 'quiet_after_prices'
   | 'referral_warm'
-  | 'asked_for_callback';
+  | 'asked_for_callback'
+  // From the score rules
+  | 'intent'
+  | 'fast_reply'
+  | `detail_${DetailGroup}`;
 
 export interface Reason {
   code: ReasonCode;
   /** Values for the reason sentence. Times are ISO strings, amounts are numbers. */
   params?: Record<string, string | number>;
+  /** What it adds to the score now, or takes from it. */
+  points?: number;
 }
 
 export interface AIResult<T> {
@@ -74,9 +80,16 @@ export interface NextAction {
 export interface LeadScore {
   score: number;
   bucket: Bucket;
-  /** Last 7 daily scores, oldest first. */
+  /** Up to 7 last scores, oldest first. */
   trend: number[];
-  nextAction: NextAction;
+  nextAction?: NextAction;
+}
+
+/** Why a lead has no normal score. */
+export type ScoreNote = 'not_scored' | 'no_messages' | 'needs_review' | 'do_not_contact';
+
+export interface LeadScoreResult extends AIResult<LeadScore> {
+  note?: ScoreNote;
 }
 
 export type AreaKey =
@@ -121,7 +134,7 @@ export interface Lead {
   budget: { min: number; max: number };
   stage: LeadStage;
   outcome: LeadOutcome;
-  score: AIResult<LeadScore>;
+  score: LeadScoreResult;
   slots: Partial<Record<SlotKey, AIResult<SlotValue>>>;
   createdAt: string;
   /** Drives the WhatsApp 24 h reply window. */
@@ -142,6 +155,42 @@ export interface Lead {
   closedAt?: string;
   /** Extra detail line for team views, e.g. "3 bedroom villa · cash or 5 year plan". */
   summary?: Localized;
+}
+
+/* ------------------------------------------------------------------ Scoring */
+
+export type DetailGroup = 'budget' | 'place' | 'propertyType' | 'size';
+
+/** One press of "Score leads": reads new client messages, then scores open leads. */
+export interface ScoringRun {
+  id: string;
+  status: 'running' | 'completed' | 'failed';
+  /** A word list read the messages, not an AI model. */
+  usedWordList: boolean;
+  messages: { total: number; read: number; failed: number; waiting: number };
+  leads: { total: number; scored: number; notUpdated: number };
+  /** Code of the problem that left messages unread or stopped the run. */
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface ScoringPoints {
+  intents: Partial<Record<IntentCode, number>>;
+  details: Record<DetailGroup, number>;
+  /** The most a lead can get from all details together. */
+  detailsMax: number;
+  fastReply: number;
+}
+
+export interface ScoringRules {
+  /** 0 until the team saves its own points. */
+  version: number;
+  points: ScoringPoints;
+  thesisPoints: ScoringPoints;
+  canEdit: boolean;
+  savedAt: string | null;
+  savedBy: Localized | null;
 }
 
 /* ------------------------------------------------------------------ Messages */

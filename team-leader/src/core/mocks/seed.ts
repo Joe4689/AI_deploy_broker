@@ -26,6 +26,7 @@ import type {
   Project,
   Reaction,
   Reason,
+  ScoringPoints,
   SlotKey,
   SlotValue,
   Template,
@@ -135,7 +136,8 @@ const bucketOf = (score: number): Bucket => (score >= 80 ? 'hot' : score >= 50 ?
 
 const scoreResult = (score: number, trend: number[], nextAction: NextAction, reasons: Reason[], confidence = 0.9): AIResult<LeadScore> => ({
   status: 'ready',
-  value: { score, bucket: bucketOf(score), trend, nextAction },
+  // Days before the first score are 0 in the seed
+  value: { score, bucket: bucketOf(score), trend: trend.filter((v) => v > 0), nextAction },
   confidence,
   reasons,
   modelVersion: MODEL_VERSION,
@@ -894,6 +896,37 @@ export const agenda: AgendaItem[] = [
 export const agendaSuggestions: AgendaSuggestion[] = [{ id: 's-t-ingy', kind: 'call_before', leadId: 'lead-t-ingy', params: { hour: 17 } }];
 
 /* ------------------------------------------------------------------ User, settings, templates */
+
+/** Tables 4.4 and 4.5 of the thesis, as in backend/src/scoring/scoring-points.ts. */
+export const thesisPoints: ScoringPoints = {
+  intents: {
+    viewing_request: 30,
+    buying_readiness: 30,
+    call_or_meeting_request: 20,
+    negotiation: 15,
+    price_inquiry: 10,
+    availability: 10,
+    financing: 10,
+    unit_details_inquiry: 10,
+    property_search: 10,
+    location_question: 5,
+    developer_or_roi_inquiry: 5,
+    follow_up: 5,
+    price_objection: -5,
+    decision_maker_blocker: -5,
+    product_or_location_mismatch: -10,
+    passive_brush_off: -10,
+    meeting_cancellation: -10,
+    timeline_postponement: -15,
+    not_interested: -30,
+    other: 0,
+    sell_or_trade_in: 0,
+    listing_forward: 0,
+  },
+  details: { budget: 10, place: 5, propertyType: 5, size: 5 },
+  detailsMax: 20,
+  fastReply: 10,
+};
 
 export const user: CurrentUser = {
   id: 'user-tarek',

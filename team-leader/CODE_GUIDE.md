@@ -103,7 +103,8 @@ Other commands:
 
 | Command | What it does |
 |---|---|
-| `npm test` | Runs the automatic tests (20 tests). |
+| `npm test` | Runs the automatic tests. |
+| `npm run test:e2e` | Starts the whole demo and tests lead scoring in a real browser (`e2e/`). |
 | `npm run typecheck` | Checks all types (catches mistakes). |
 | `npm run lint` | Checks code style and our rules. |
 | `npm run check:hardcoded` | Proves nobody typed a raw color, spacing or text value directly into a component. |
@@ -348,6 +349,7 @@ It also handles Arabic plural grammar. Arabic changes the noun with the number: 
 |---|---|
 | `today/NextUp.tsx` | The "Next up" card stack on Today, with Done/Snooze animations. |
 | `thread/LeadThread.tsx` | **The conversation**: tabs (Conversation, Activity, Calls, Notes), messages and composer. **Shared by the Lead workspace and Chats.** |
+| `scoring/ScoreLeads.tsx` | The **Score leads** button and the strip under it: progress of the run, then its result. |
 | `workspace/AIPanel.tsx` | The right-side AI panel: score card, "What he's looking for", matching units. |
 | `copilot/CopilotPanel.tsx` | The Copilot side panel. |
 | `calls/LogCallDrawer.tsx` | The "How did the call go?" drawer. |
@@ -365,6 +367,7 @@ It also handles Arabic plural grammar. Arabic changes the noun with the number: 
 | File | What it does |
 |---|---|
 | `setup.ts` | Prepares the test environment (turns off fake delays, pins the clock). |
+| `scoring.test.tsx` | The Score leads button, the messages after a run, and the points page. |
 | `app.test.tsx` | Opens the real app in a test browser and checks Today shows correctly in English and Arabic (and that Arabic flips the direction). |
 
 ---
@@ -680,6 +683,7 @@ show a **tooltip** on hover.
 |---|---|---|---|
 | 01 | **Today** (`/`) | Greeting, 4 key-number tiles (each links to its list), **Next up** card stack (one lead at a time, ranked by score), up-next mini list, pipeline chart, today's agenda, Q4 target, private coaching card. | `pages/TodayPage.tsx`, `features/today/NextUp.tsx` |
 | 02 | **Leads** (`/leads`) | Table of all leads: name + source + phone, project & budget, stage + dots, score, "waiting since" with a whose-turn icon, next-step button. Quick filters, drop-down filters, sort, pagination, board view placeholder. **No bulk selection for brokers** (team-leader only). | `pages/LeadsPage.tsx` |
+| 02b | **Score points** (`/points`) | The points behind the lead scores. A team leader edits them for the team, a broker only reads them. | `pages/ScorePointsPage.tsx` |
 | 03 | **Lead workspace** (`/leads/:id`) | Header with identity and actions; the conversation (main column); the AI panel (score card, "What he's looking for", matching units). | `pages/WorkspacePage.tsx`, `features/thread/LeadThread.tsx`, `features/workspace/AIPanel.tsx` |
 | 04 | **Chats** (`/chats`, `/chats/:id`) | WhatsApp inbox (search, filters, unread counts, voice previews) and the same conversation as 03. "Lead profile" opens the AI panel as a side drawer. | `pages/ChatsPage.tsx` |
 | 05 | **Log call** (drawer) | Opens automatically when you return from a call: duration (estimated), direction, outcome, notes, Copilot-detected follow-up, next follow-up, move stage. | `features/calls/LogCallDrawer.tsx` |

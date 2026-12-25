@@ -1,5 +1,5 @@
 import type { Formatter } from '@/core/format';
-import { isolate } from '@/core/format';
+import { isolate, ltr } from '@/core/format';
 import { parse } from '@/core/logic/dates';
 import { stageKey } from '@/core/logic/leads';
 import type { AgendaItem, FailedFilter, Intent, Lang, Lead, NextAction, Project, Reason, SlotKey, SlotValue } from '@/core/types';
@@ -29,6 +29,7 @@ export function waitFor(ctx: DescribeCtx, sinceIso: string): string {
 export function reasonText(ctx: DescribeCtx, reason: Reason): string {
   const p = reason.params ?? {};
   return ctx.t(`reason.${reason.code}`, {
+    label: p.intent ? ctx.t(`intent.${str(p.intent)}`) : '',
     ago: p.at ? ctx.fmt.relative(parse(str(p.at)), ctx.now) : '',
     minutes: p.minutes ? ctx.fmt.count(num(p.minutes), 'minute') : '',
     times: p.times ? ctx.fmt.number(num(p.times)) : '',
@@ -39,6 +40,11 @@ export function reasonText(ctx: DescribeCtx, reason: Reason): string {
     wait: p.since ? waitFor(ctx, str(p.since)) : '',
     days: p.since ? ctx.fmt.duration(ctx.now.getTime() - parse(str(p.since)).getTime(), 'day') : '',
   });
+}
+
+/** "+7.5" or "−30", kept left to right inside Arabic text. */
+export function signedPoints(ctx: DescribeCtx, points: number): string {
+  return ltr(`${points > 0 ? '+' : points < 0 ? '−' : ''}${ctx.fmt.number(Math.abs(points), 1)}`);
 }
 
 function nextDate(weekday: number, hour: number, now: Date): Date {

@@ -6,6 +6,7 @@ import { leads } from './leads';
 import { matches } from './matches';
 import { messages } from './messages';
 import { metrics } from './metrics';
+import { scoring } from './scoring';
 import { settings } from './settings';
 import { team } from './team';
 import { units } from './units';
@@ -21,6 +22,7 @@ export const liveApi = {
   copilot,
   metrics,
   settings,
+  scoring,
   agenda,
   units,
   team,

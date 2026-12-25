@@ -235,6 +235,7 @@ describe('Lead scoring (Integration)', () => {
       expect(body.items[0]).toMatchObject({
         id: LEAD_1,
         score: 100,
+        lastClientMessageAt: logged.body.occurredAt,
         scoring: {
           state: 'SCORED',
           score: 100,

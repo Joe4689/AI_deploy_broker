@@ -13,9 +13,8 @@ import { ChangeLeadStatusDto } from './dto/change-lead-status.dto';
 import { GetMyLeadsQueryDto } from './dto/get-my-leads-query.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { LeadAccessService } from './leads.access.service';
-import { CURRENT_SCORE_SELECT } from './utils/lead-score.util';
 import { LeadsService } from './leads.service';
-import { LeadMapper } from './mappers/lead.mapper';
+import { LEAD_INCLUDE, LeadMapper } from './mappers/lead.mapper';
 
 describe('LeadsService (Unit)', () => {
   let service: LeadsService;
@@ -100,11 +99,7 @@ describe('LeadsService (Unit)', () => {
         ],
         skip: 0,
         take: 20,
-        include: {
-          campaign: { select: { id: true, name: true, platform: true } },
-          assignedTo: { select: { id: true, fullName: true } },
-          currentScore: { select: CURRENT_SCORE_SELECT },
-        },
+        include: LEAD_INCLUDE,
       });
       expect(result.total).toBe(1);
       expect(result.items.length).toBe(1);

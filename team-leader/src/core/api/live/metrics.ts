@@ -1,5 +1,6 @@
 import { now, nowIso } from '../../logic/clock';
 import { MINUTE, addDays, calendarDaysBetween, ms, parse, startOfWeek, toIso } from '../../logic/dates';
+import { bucketOf } from '../../logic/leads';
 import type { PerformanceMetrics, TodaySummary } from '../../types';
 import { leads } from './leads';
 import { normalizeIso, toNumber, type BackendSiteVisitDto } from './mappers';
@@ -81,7 +82,7 @@ export const metrics = {
       needsYou: queue.length,
       callsWaiting: {
         count: queue.length,
-        hot: 0,
+        hot: queue.filter((l) => bucketOf(l) === 'hot').length,
         oldestWaitMin: Math.round(Math.max(0, ...waits)),
       },
       firstReply: { youMin: 0, teamMin: 0 },

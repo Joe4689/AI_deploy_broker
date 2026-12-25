@@ -1,11 +1,11 @@
-import { BuildingsIcon, ChatCircleIcon, CheckCircleIcon, MicrophoneIcon, PhoneIcon, SparkleIcon, TagIcon, BedIcon, KeyIcon, WarningCircleIcon, WhatsappLogoIcon } from '@phosphor-icons/react';
+import { BuildingsIcon, ChatCircleIcon, MicrophoneIcon, PhoneIcon, SparkleIcon, TagIcon, BedIcon, KeyIcon, WarningCircleIcon, WhatsappLogoIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '@/core/api';
 import { parse } from '@/core/logic/dates';
-import type { AIResult, AreaKey, Lead, Match, SlotKey, SlotValue, UnitType } from '@/core/types';
+import type { AIResult, AreaKey, Bucket, Lead, Match, SlotKey, SlotValue, UnitType } from '@/core/types';
 import { useOverlays } from '../../app/OverlayProvider';
-import { AIChip, Confidence, LeadScoreBadge, ScorePaused } from '../../components/ai/AI';
+import { AIChip, Confidence, LeadScoreBadge, ScoreNoteCard, ScoreReasons } from '../../components/ai/AI';
 import { Bidi } from '../../components/primitives/Bidi';
 import { Icon } from '../../components/primitives/Icon';
 import { Text } from '../../components/primitives/Text';
@@ -21,7 +21,7 @@ import { useCountUp } from '../../hooks/misc';
 import { invalidate } from '../../hooks/useResource';
 import { pron, useLocale, useT } from '../../i18n/LocaleProvider';
 import { cn } from '../../lib/cn';
-import { failedText, nextActionDay, reasonText, SLOT_ORDER, slotValueText, type DescribeCtx } from '../../lib/describe';
+import { failedText, nextActionDay, SLOT_ORDER, slotValueText, type DescribeCtx } from '../../lib/describe';
 import { useDescribe } from '../../lib/useDescribe';
 
 const AREAS: AreaKey[] = ['new_cairo', 'fifth_settlement', 'new_heliopolis', 'new_capital_road', 'sheikh_zayed', 'october', 'mostakbal'];
@@ -31,11 +31,17 @@ const TYPES: UnitType[] = ['apartment', 'townhouse', 'villa', 'duplex'];
 
 const animated = new Set<string>();
 
-function TrendBars({ trend, label }: { trend: number[]; label: string }) {
+const trendClass: Record<Bucket, { last: string; earlier: string }> = {
+  hot: { last: 'bg-lead-hot', earlier: 'bg-lead-hot-subtle' },
+  warm: { last: 'bg-lead-warm', earlier: 'bg-lead-warm-subtle' },
+  cold: { last: 'bg-lead-cold', earlier: 'bg-lead-cold-subtle' },
+};
+
+function TrendBars({ trend, bucket, label }: { trend: number[]; bucket: Bucket; label: string }) {
   return (
     <span role="img" aria-label={label} className="flex h-400 items-end gap-25">
       {trend.map((v, i) => (
-        <span key={i} className={cn('w-75 rounded-2', i === trend.length - 1 ? 'bg-lead-hot' : 'bg-lead-hot-subtle')} style={{ height: `${Math.max(8, v)}%` }} />
+        <span key={i} className={cn('w-75 rounded-2', trendClass[bucket][i === trend.length - 1 ? 'last' : 'earlier'])} style={{ height: `${Math.max(8, v)}%` }} />
       ))}
     </span>
   );
@@ -51,17 +57,17 @@ export function ScoreCard({ lead }: { lead: Lead }) {
   const shown = useCountUp(value?.score ?? null, first);
   if (value && first) animated.add(lead.id);
 
-  if (lead.score.status === 'unavailable' || !value) {
+  if (lead.score.note || !value) {
     return (
-      <Card aria-label={t('score.paused')}>
-        <ScorePaused />
+      <Card aria-label={t(lead.score.note ? `score.note.${lead.score.note}.title` : 'score.paused')}>
+        <ScoreNoteCard score={lead.score} />
       </Card>
     );
   }
-  const trendFrom = value.trend.find((v) => v > 0) ?? value.trend[0] ?? 0;
+  const trendFrom = value.trend[0] ?? value.score;
   const diff = value.score - trendFrom;
   const trendKey = diff > 0 ? 'score.trendUp' : diff < 0 ? 'score.trendDown' : 'score.trendFlat';
-  const day = nextActionDay(ctx, value.nextAction);
+  const day = value.nextAction ? nextActionDay(ctx, value.nextAction) : '';
 
   return (
     <Card aria-label={t('score.aria', { score: ctx.fmt.number(value.score), bucket: t(`bucket.${value.bucket}`) })} className="flex flex-col gap-200">
@@ -77,27 +83,29 @@ export function ScoreCard({ lead }: { lead: Lead }) {
             {t('score.outOf', { max: ctx.fmt.number(100) })}
           </Text>
         </div>
-        <div className="flex flex-col items-end gap-50">
-          <TrendBars trend={value.trend} label={t('score.trendAria')} />
-          <Text variant="caption5" tone="tertiary">
-            {t(trendKey, { from: ctx.fmt.number(trendFrom), days: ctx.fmt.count(7, 'day') })}
-          </Text>
-        </div>
+        {value.trend.length > 1 ? (
+          <div className="flex flex-col items-end gap-50">
+            <TrendBars trend={value.trend} bucket={value.bucket} label={t('score.trendAria', { n: ctx.fmt.number(value.trend.length) })} />
+            <Text variant="caption5" tone="tertiary">
+              {t(trendKey, { from: ctx.fmt.number(trendFrom), n: ctx.fmt.number(value.trend.length) })}
+            </Text>
+          </div>
+        ) : null}
       </div>
       <hr className="border-border-primary" />
       <div className="flex flex-col gap-100">
         <Text as="h3" variant="title4">
-          {t('today.nextUp.whyNow')}
+          {t('score.topReasons')}
         </Text>
-        <ul className="flex flex-col gap-100">
-          {(lead.score.reasons ?? []).slice(0, 3).map((r) => (
-            <li key={r.code} className="flex items-start gap-75">
-              <Icon icon={CheckCircleIcon} size={16} tone="success" className="mt-25" />
-              <Text variant="body6">{reasonText(ctx, r)}</Text>
-            </li>
-          ))}
-        </ul>
+        {lead.score.reasons?.length ? (
+          <ScoreReasons reasons={lead.score.reasons} className="text-body6" />
+        ) : (
+          <Text variant="body6" tone="secondary">
+            {t('score.noReasons')}
+          </Text>
+        )}
       </div>
+      {value.nextAction ? (
       <div className="flex flex-col gap-75">
         <span className="inline-flex items-center gap-50">
           <Icon icon={SparkleIcon} size={14} tone="ai" weight="fill" />
@@ -109,6 +117,7 @@ export function ScoreCard({ lead }: { lead: Lead }) {
           {day ? t('nextAction.primary', { day }) : t(`nextAction.button.${value.nextAction.kind}`)}
         </Button>
       </div>
+      ) : null}
       <Popover
         role="menu"
         label={t('score.notRightTitle')}
@@ -119,7 +128,7 @@ export function ScoreCard({ lead }: { lead: Lead }) {
         )}
       >
         {(close) =>
-          (['too_high', 'too_low', 'wrong_next_step'] as const).map((reason) => (
+          (['too_high', 'too_low', ...(value.nextAction ? (['wrong_next_step'] as const) : [])] as const).map((reason) => (
             <MenuItem
               key={reason}
               onSelect={() => {

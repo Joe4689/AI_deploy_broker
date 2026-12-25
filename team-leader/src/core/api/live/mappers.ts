@@ -9,6 +9,7 @@ import type {
   BrokerRow,
   BrokerStatus,
   BrokerSuggestion,
+  Bucket,
   CallLog,
   CallOutcome,
   CoachingReview,
@@ -19,6 +20,7 @@ import type {
   IntentCode,
   Lead,
   LeadOutcome,
+  LeadScoreResult,
   LeadSource,
   LeadStage,
   Localized,
@@ -29,6 +31,8 @@ import type {
   OneOnOne,
   Project,
   ReactionKind,
+  Reason,
+  ReasonCode,
   Role,
   SlotKey,
   SlotValue,
@@ -65,6 +69,17 @@ export interface BackendProfileResponse extends BackendUserResponse {
   team: { id: string; name: string } | null;
 }
 
+export interface BackendLeadScoringDto {
+  state: 'SCORED' | 'NO_MESSAGES' | 'DO_NOT_CONTACT' | 'NEEDS_REVIEW';
+  score: number | null;
+  bucket: 'HOT' | 'WARM' | 'COLD' | null;
+  reasons: { code: string; points: number; at?: string; activityId?: string }[];
+  rulesVersion: string;
+  pointsVersion: number;
+  scoredAt: string;
+  trend?: { score: number; scoredAt: string }[];
+}
+
 export interface BackendLeadDto {
   id: string;
   fullName: string;
@@ -72,12 +87,16 @@ export interface BackendLeadDto {
   status: BackendLeadStatus;
   priority: 'LOW' | 'MEDIUM' | 'HIGH';
   score: number | null;
+  /** null before the first scoring run. */
+  scoring?: BackendLeadScoringDto | null;
   propertyType: BackendPropertyType | string | null;
   budgetMin: string | number | null;
   budgetMax: string | number | null;
   preferredAreas: string[];
   nextFollowUpAt: string | null;
+  /** Last call or message from the broker. */
   lastContactedAt: string | null;
+  lastClientMessageAt?: string | null;
   assignedAt: string | null;
   createdAt: string;
   updatedAt?: string;
@@ -471,6 +490,34 @@ function mapCampaignSource(platform?: string | null): LeadSource {
   }
 }
 
+const SCORE_NOTES = {
+  NO_MESSAGES: 'no_messages',
+  NEEDS_REVIEW: 'needs_review',
+  DO_NOT_CONTACT: 'do_not_contact',
+} as const;
+
+function mapScoreReason({ code, points, at }: BackendLeadScoringDto['reasons'][number]): Reason {
+  const time: Record<string, string> = at ? { at: normalizeIso(at) } : {};
+  if (KNOWN_INTENTS.has(code)) return { code: 'intent', params: { intent: code, ...time }, points };
+  return { code: code as ReasonCode, params: time, points };
+}
+
+export function mapScore(dto: BackendLeadScoringDto | null | undefined): LeadScoreResult {
+  if (!dto) return { status: 'unavailable', value: null, modelVersion: '', note: 'not_scored' };
+  const { state, score, bucket } = dto;
+  return {
+    ...(score === null || bucket === null
+      ? { status: 'unavailable', value: null }
+      : {
+          status: 'ready',
+          value: { score, bucket: bucket.toLowerCase() as Bucket, trend: (dto.trend ?? []).map((point) => point.score) },
+        }),
+    reasons: dto.reasons.map(mapScoreReason),
+    modelVersion: dto.rulesVersion,
+    ...(state === 'SCORED' ? {} : { note: SCORE_NOTES[state] }),
+  };
+}
+
 export function mapLead(dto: BackendLeadDto, notesList?: { id: string; text: string; createdAt: string }[]): Lead {
   const budgetMin = toNumber(dto.budgetMin);
   const budgetMax = toNumber(dto.budgetMax);
@@ -503,16 +550,21 @@ export function mapLead(dto: BackendLeadDto, notesList?: { id: string; text: str
   }
 
   const createdAt = normalizeIso(dto.createdAt);
-  const lastActivityAt = normalizeIso(dto.lastContactedAt ?? dto.assignedAt ?? dto.createdAt);
+  const contactedAt = dto.lastContactedAt && normalizeIso(dto.lastContactedAt);
+  const clientWroteAt = dto.lastClientMessageAt ? normalizeIso(dto.lastClientMessageAt) : null;
+  const clientWroteLast = clientWroteAt !== null && (!contactedAt || clientWroteAt > contactedAt);
+  const lastActivityAt = (clientWroteLast ? clientWroteAt : contactedAt) ?? normalizeIso(dto.assignedAt ?? dto.createdAt);
+  const doNotContact = dto.scoring?.state === 'DO_NOT_CONTACT';
   const outcome = mapStatusToOutcome(dto.status);
   const unreplied = outcome === 'open' && !dto.lastContactedAt;
-  const waitingOn = dto.status === 'SITE_VISIT' ? 'scheduled' : unreplied ? 'broker' : 'lead';
+  const needsReply = outcome === 'open' && clientWroteLast && !doNotContact;
+  const waitingOn = dto.status === 'SITE_VISIT' ? 'scheduled' : unreplied || needsReply ? 'broker' : 'lead';
   const waiting =
     dto.status === 'SITE_VISIT'
       ? { kind: 'visit' as const, since: normalizeIso(dto.nextFollowUpAt ?? lastActivityAt) }
       : unreplied
         ? { kind: 'no_first_reply' as const, since: normalizeIso(dto.assignedAt ?? dto.createdAt) }
-        : { kind: 'no_reply' as const, since: lastActivityAt };
+        : { kind: needsReply ? ('waiting_on_you' as const) : ('no_reply' as const), since: lastActivityAt };
 
   const notes = notesList ? [...notesList] : [];
   if (dto.notes && !notes.some((n) => n.text === dto.notes)) {
@@ -529,14 +581,14 @@ export function mapLead(dto: BackendLeadDto, notesList?: { id: string; text: str
     budget: { min: budgetMin, max: budgetMax },
     stage: mapStatusToStage(dto.status),
     outcome,
-    score: { status: 'unavailable', value: null, modelVersion: 'm2-unavailable' },
+    score: mapScore(dto.scoring),
     slots,
     createdAt,
-    lastInboundAt: dto.lastContactedAt ? normalizeIso(dto.lastContactedAt) : null,
+    lastInboundAt: clientWroteAt ?? contactedAt,
     lastActivityAt,
     waitingOn,
     waiting,
-    needsYouToday: outcome === 'open',
+    needsYouToday: outcome === 'open' && !doNotContact,
     snoozedUntil: null,
     assignedTo: dto.assignedTo?.id ?? dto.assignee?.id ?? '',
     availability: null,

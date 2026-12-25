@@ -584,7 +584,7 @@ Prices were read on 2026-12-25 from [OpenAI](https://developers.openai.com/docs/
 | The 0.70 threshold came from an older Jev version | Recheck it in milestone 2 |
 | A wrong "opt out" sets a good lead to 0 | The reason and its message are shown, and later interest from the client lifts it |
 | Work runs inside the backend, so a restart stops a run | Accepted: messages stay unread and the next press continues. Revisit with several backend servers |
-| The existing limit of 100 requests a minute counts per address, and an office can share one | Progress is polled every 3 seconds and gets its own limit |
+| The existing limit of 100 requests a minute counts per address, and an office can share one | Progress is polled every 2 seconds and gets its own limit |
 | Scores age between presses, because interest fades | The page shows when leads were last scored. The timer solves it |
 
 ## 12. Roadmap
@@ -612,10 +612,10 @@ Each milestone is one pull request, shown to the owner before the next begins.
 - [x] Points table saved per team, with versions and its endpoints
 
 **4. Screens and demo**
-- [ ] Button and progress on the leads and team leads pages. Scores, reasons and filters switched on
-- [ ] English and Arabic text for the reasons
-- [ ] Settings page to edit the points
-- [ ] Invented demo chats, end-to-end tests, updated demo guide
+- [x] Button and progress on the leads and team leads pages. Scores, reasons and filters switched on
+- [x] English and Arabic text for the reasons
+- [x] Settings page to edit the points
+- [x] Invented demo chats, end-to-end tests, updated demo guide
 
 **5. Timer and publishing**
 - [ ] Timer, off by default: `SCORING_INTERVAL_MINUTES=300` is every 5 hours

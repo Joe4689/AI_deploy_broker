@@ -1,5 +1,5 @@
 import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
-import { BuildingsIcon, CalendarBlankIcon, ChalkboardTeacherIcon, ChartLineUpIcon, ChatsCircleIcon, GearSixIcon, SignOutIcon, SparkleIcon, SunIcon, TargetIcon, TrendUpIcon, UsersThreeIcon } from '@phosphor-icons/react';
+import { BuildingsIcon, CalendarBlankIcon, ChalkboardTeacherIcon, ChartLineUpIcon, ChatsCircleIcon, GearSixIcon, SignOutIcon, SparkleIcon, SlidersHorizontalIcon, SunIcon, TargetIcon, TrendUpIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { NavLink } from 'react-router';
 import { brand } from '@/core/theme/brand';
 import { useAuth } from '../../app/AuthProvider';
@@ -98,6 +98,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             <NavItem to="/team/leads" icon={UsersThreeIcon} label={t('team.nav.teamLeads')} count={teamSummary.data?.activeLeads} onNavigate={onNavigate} />
             <NavItem to="/team/coaching" icon={ChalkboardTeacherIcon} label={t('team.nav.coaching')} count={toReview} onNavigate={onNavigate} />
             <NavItem to="/team/targets" icon={TargetIcon} label={t('team.nav.targets')} onNavigate={onNavigate} />
+            <NavItem to="/points" icon={SlidersHorizontalIcon} label={t('points.title')} onNavigate={onNavigate} />
           </>
         ) : null}
       </nav>
