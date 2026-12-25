@@ -5,23 +5,45 @@ import {
   MessageAnalysisStatus,
   Prisma,
 } from '@prisma/client';
-import { BrokeragesDirectory } from '../prisma/brokerages-directory.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { M1Client } from './m1.client';
 import {
   AiAnalysisSummary,
   M1_CONTEXT_LIMIT,
   M1_MAX_ATTEMPTS,
-  M1_RETRY_AGE_MS,
   M1_STALE_CLAIM_MS,
+  M1AnalysisResult,
   M1AnalyzeRequest,
   M1ContextMessage,
   M1RejectedError,
   M1TransportError,
+  M1UnavailableError,
 } from './m1.types';
 import { buildRedactTerms } from './redact-terms';
 
-const RETRY_BATCH_CAP = 50;
+/** What M1 reads: a client's WhatsApp message with text. */
+export const CLIENT_MESSAGE = {
+  type: ActivityType.WHATSAPP,
+  direction: ActivityDirection.INBOUND,
+  content: { not: null },
+} satisfies Prisma.ActivityWhereInput;
+
+export interface UnreadMessage {
+  id: string;
+  leadId: string;
+  attempts: number;
+  at: Date;
+}
+
+export type ReadOutcome =
+  | { result: 'DONE'; providers: { intents: string; slots: string } }
+  // No reading, and no more attempts: a person has to look at it
+  | { result: 'FAILED' }
+  // Still unread, with this many attempts used. A later try can read it, unless something must be
+  // fixed first
+  | { result: 'UNREAD'; code: string; attempts: number; needsFixing: boolean }
+  // Another run is reading it
+  | { result: 'TAKEN' };
 
 @Injectable()
 export class MessageAnalysisService {
@@ -30,123 +52,109 @@ export class MessageAnalysisService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly brokeragesDirectory: BrokeragesDirectory,
     private readonly m1Client: M1Client,
   ) {}
 
   /**
-   * Creates the PENDING row inside the caller's activity transaction, so a committed inbound
-   * message always has an analysis the retry job can pick up. Returns null when M1 is off.
+   * Creates the PENDING row inside the caller's activity transaction. The next scoring run reads
+   * it. Returns null when M1 is off.
    */
   async createPending(
     tx: Prisma.TransactionClient,
     data: { brokerageId: string; leadId: string; activityId: string },
-  ): Promise<string | null> {
+  ): Promise<AiAnalysisSummary | null> {
     if (!this.m1Client.isConfigured()) {
       return null;
     }
-    const analysis = await tx.messageAnalysis.create({
+    const { id, status } = await tx.messageAnalysis.create({
       data: { ...data, status: MessageAnalysisStatus.PENDING, attempts: 0 },
-      select: { id: true },
+      select: { id: true, status: true },
     });
-    return analysis.id;
+    return { id, status, needsReview: false };
   }
 
   /**
-   * Runs the first M1 attempt for a row created by createPending, after the activity committed.
-   * Never throws into the caller's activity request and never logs raw message text.
+   * Every message of these leads that still has to be read, oldest first. Messages logged while M1
+   * was off get their row here. A last attempt that never finished is given up.
    */
-  async analyzeActivity(
+  async listUnread(
+    tx: Prisma.TransactionClient,
     brokerageId: string,
-    analysisId: string,
-  ): Promise<AiAnalysisSummary> {
-    const pending: AiAnalysisSummary = {
-      id: analysisId,
-      status: MessageAnalysisStatus.PENDING,
-      needsReview: false,
-    };
+    lead: Prisma.LeadWhereInput,
+    now: Date,
+  ): Promise<UnreadMessage[]> {
+    const withoutRow = await tx.activity.findMany({
+      where: { ...CLIENT_MESSAGE, lead, messageAnalysis: null },
+      select: { id: true, leadId: true },
+    });
+    await tx.messageAnalysis.createMany({
+      data: withoutRow.map(({ id, leadId }) => ({
+        brokerageId,
+        leadId,
+        activityId: id,
+      })),
+      skipDuplicates: true,
+    });
+    await tx.messageAnalysis.updateMany({
+      where: {
+        lead,
+        status: MessageAnalysisStatus.PENDING,
+        attempts: { gte: M1_MAX_ATTEMPTS },
+        updatedAt: { lt: new Date(now.getTime() - M1_STALE_CLAIM_MS) },
+      },
+      data: { status: MessageAnalysisStatus.FAILED, lastError: 'abandoned' },
+    });
+    const rows = await tx.messageAnalysis.findMany({
+      where: {
+        lead,
+        status: MessageAnalysisStatus.PENDING,
+        attempts: { lt: M1_MAX_ATTEMPTS },
+      },
+      orderBy: [{ activity: { occurredAt: 'asc' } }, { id: 'asc' }],
+      select: {
+        id: true,
+        leadId: true,
+        attempts: true,
+        activity: { select: { occurredAt: true } },
+      },
+    });
+    return rows.map(({ activity, ...row }) => ({
+      ...row,
+      at: activity.occurredAt,
+    }));
+  }
+
+  /** Reads one message. Never throws and never logs its text. */
+  async read(
+    brokerageId: string,
+    message: Pick<UnreadMessage, 'id' | 'attempts'>,
+  ): Promise<ReadOutcome> {
     try {
-      return (await this.claimAndRun(brokerageId, analysisId, 0)) ?? pending;
+      return await this.claimAndRun(brokerageId, message.id, message.attempts);
     } catch (error: unknown) {
       this.logger.error(
-        `Failed to start analysis analysisId=${analysisId}: ${
+        `Unexpected error during M1 analysisId=${message.id}: ${
           error instanceof Error ? error.name : 'unknown'
         }`,
       );
-      return pending;
-    }
-  }
-
-  /**
-   * Retries PENDING analyses older than 1 minute with attempts < 3 across active brokerages,
-   * and fails claims that were abandoned on their last attempt.
-   */
-  async retryPending(now: Date = new Date()): Promise<void> {
-    if (!this.m1Client.isConfigured()) {
-      return;
-    }
-
-    const activeBrokerageIds = await this.brokeragesDirectory.listActiveIds();
-
-    for (const brokerageId of activeBrokerageIds) {
-      try {
-        await this.retryForBrokerage(brokerageId, now);
-      } catch (error: unknown) {
-        this.logger.error(
-          `Failed to retry pending analyses for brokerage=${brokerageId}: ${
-            error instanceof Error ? error.name : 'unknown'
-          }`,
-        );
-      }
-    }
-  }
-
-  private async retryForBrokerage(
-    brokerageId: string,
-    now: Date,
-  ): Promise<void> {
-    const candidates = await this.prisma.tenantTransactionFor(
-      brokerageId,
-      async (tx) => {
-        // Last attempt claimed but never finished (process died): no more calls, just fail it
-        await tx.messageAnalysis.updateMany({
-          where: {
-            status: MessageAnalysisStatus.PENDING,
-            attempts: { gte: M1_MAX_ATTEMPTS },
-            updatedAt: { lt: new Date(now.getTime() - M1_STALE_CLAIM_MS) },
-          },
-          data: {
-            status: MessageAnalysisStatus.FAILED,
-            lastError: 'abandoned',
-          },
-        });
-        return tx.messageAnalysis.findMany({
-          where: {
-            status: MessageAnalysisStatus.PENDING,
-            attempts: { lt: M1_MAX_ATTEMPTS },
-            updatedAt: { lt: new Date(now.getTime() - M1_RETRY_AGE_MS) },
-          },
-          orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
-          take: RETRY_BATCH_CAP,
-          select: { id: true, attempts: true },
-        });
-      },
-    );
-
-    for (const candidate of candidates) {
-      await this.claimAndRun(brokerageId, candidate.id, candidate.attempts);
+      return {
+        result: 'UNREAD',
+        code: 'internal_error',
+        attempts: message.attempts + 1,
+        needsFixing: false,
+      };
     }
   }
 
   /**
    * Claims attempt expectedAttempts + 1 with a conditional update (so two workers never both call
-   * M1 for one row), builds the request and runs it. Returns null if another worker claimed it.
+   * M1 for one row), builds the request and runs it.
    */
   private async claimAndRun(
     brokerageId: string,
     analysisId: string,
     expectedAttempts: number,
-  ): Promise<AiAnalysisSummary | null> {
+  ): Promise<ReadOutcome> {
     const attemptNumber = expectedAttempts + 1;
     const request = await this.prisma.tenantTransactionFor(
       brokerageId,
@@ -213,14 +221,10 @@ export class MessageAnalysisService {
     );
 
     if (request === null) {
-      return null;
+      return { result: 'TAKEN' };
     }
     if (request === 'missing') {
-      return {
-        id: analysisId,
-        status: MessageAnalysisStatus.FAILED,
-        needsReview: false,
-      };
+      return { result: 'FAILED' };
     }
     return this.executeAttempt(brokerageId, analysisId, attemptNumber, request);
   }
@@ -274,145 +278,113 @@ export class MessageAnalysisService {
   private async executeAttempt(
     brokerageId: string,
     analysisId: string,
-    attemptNumber: number,
+    attempt: number,
     request: M1AnalyzeRequest,
-  ): Promise<AiAnalysisSummary> {
+  ): Promise<ReadOutcome> {
+    let result: M1AnalysisResult;
     try {
-      const result = await this.m1Client.analyze(request, analysisId);
-
-      // Fenced to this attempt: a stale worker must not overwrite a newer result
-      const { count } = await this.prisma.tenantTransactionFor(
-        brokerageId,
-        (tx) =>
-          tx.messageAnalysis.updateMany({
-            where: {
-              id: analysisId,
-              status: MessageAnalysisStatus.PENDING,
-              attempts: attemptNumber,
-            },
-            data: {
-              status: MessageAnalysisStatus.DONE,
-              lastError: null,
-              traceId: result.trace_id,
-              intents: result.intents,
-              intentScores: result.intent_scores as Prisma.InputJsonValue,
-              slots: result.slots as unknown as Prisma.InputJsonValue,
-              abstained: result.abstained,
-              abstainReason: result.abstain_reason,
-              warnings: result.warnings,
-              modelVersion: result.model_version,
-              normalizerVersion: result.normalizer_version,
-              calibrationVersion: result.calibration_version,
-              intentProvider: result.intent_provider,
-              intentProviderVersion: result.intent_provider_version,
-            },
-          }),
-      );
-
-      if (count === 0) {
-        this.logger.warn(
-          `Stale M1 result ignored analysisId=${analysisId} attempt=${attemptNumber} traceId=${result.trace_id}`,
-        );
-        return {
-          id: analysisId,
-          status: MessageAnalysisStatus.PENDING,
-          needsReview: false,
-        };
-      }
-
-      this.logger.log(
-        `M1 analysis DONE analysisId=${analysisId} traceId=${result.trace_id} abstained=${result.abstained}`,
-      );
-
-      return {
-        id: analysisId,
-        status: MessageAnalysisStatus.DONE,
-        needsReview: result.abstained,
-      };
+      result = await this.m1Client.analyze(request, analysisId);
     } catch (error: unknown) {
-      if (error instanceof M1TransportError) {
-        const nextStatus =
-          attemptNumber >= M1_MAX_ATTEMPTS
-            ? MessageAnalysisStatus.FAILED
-            : MessageAnalysisStatus.PENDING;
-
-        this.logger.warn(
-          `M1 transport error analysisId=${analysisId} attempt=${attemptNumber} status=${nextStatus} reason=${error.reason}`,
-        );
-
-        await this.safePersistFailure(
-          brokerageId,
-          analysisId,
-          attemptNumber,
-          nextStatus,
-          error.reason,
-        );
-
-        return {
-          id: analysisId,
-          status: nextStatus,
-          needsReview: false,
-        };
-      }
-
-      if (error instanceof M1RejectedError) {
-        this.logger.warn(
-          `M1 rejected analysisId=${analysisId} attempt=${attemptNumber} reason=${error.reason}`,
-        );
-
-        await this.safePersistFailure(
-          brokerageId,
-          analysisId,
-          attemptNumber,
-          MessageAnalysisStatus.FAILED,
-          error.reason,
-        );
-
-        return {
-          id: analysisId,
-          status: MessageAnalysisStatus.FAILED,
-          needsReview: false,
-        };
-      }
-
-      this.logger.error(
-        `Unexpected error during M1 analysisId=${analysisId}: ${
-          error instanceof Error ? error.name : 'unknown'
-        }`,
-      );
-
-      return {
-        id: analysisId,
-        status: MessageAnalysisStatus.PENDING,
-        needsReview: false,
-      };
+      return this.handleFailure(brokerageId, analysisId, attempt, error);
     }
+
+    const saved = await this.finishAttempt(brokerageId, analysisId, attempt, {
+      status: MessageAnalysisStatus.DONE,
+      lastError: null,
+      traceId: result.trace_id,
+      intents: result.intents,
+      intentScores: result.intent_scores as Prisma.InputJsonValue,
+      slots: result.slots as unknown as Prisma.InputJsonValue,
+      abstained: result.abstained,
+      abstainReason: result.abstain_reason,
+      warnings: result.warnings,
+      modelVersion: result.model_version,
+      normalizerVersion: result.normalizer_version,
+      calibrationVersion: result.calibration_version,
+      intentProvider: result.intent_provider,
+      intentProviderVersion: result.intent_provider_version,
+    });
+    this.logger.log(
+      `M1 analysis ${saved ? 'DONE' : 'ignored as stale'} analysisId=${analysisId} traceId=${result.trace_id} abstained=${result.abstained}`,
+    );
+    return saved
+      ? {
+          result: 'DONE',
+          providers: {
+            intents: result.intent_provider_version,
+            slots: result.model_version,
+          },
+        }
+      : { result: 'TAKEN' };
   }
 
-  private async safePersistFailure(
+  private async handleFailure(
     brokerageId: string,
     analysisId: string,
-    attemptNumber: number,
-    status: MessageAnalysisStatus,
-    lastError: string,
-  ): Promise<void> {
-    try {
-      await this.prisma.tenantTransactionFor(brokerageId, (tx) =>
+    attempt: number,
+    error: unknown,
+  ): Promise<ReadOutcome> {
+    if (error instanceof M1UnavailableError) {
+      this.logger.warn(
+        `M1 unavailable analysisId=${analysisId} code=${error.code}`,
+      );
+      // An outage is not the message's fault, so it gets its attempt back
+      await this.finishAttempt(brokerageId, analysisId, attempt, {
+        attempts: attempt - 1,
+        lastError: error.code,
+      });
+      return {
+        result: 'UNREAD',
+        code: error.code,
+        attempts: attempt - 1,
+        needsFixing: error.needsFixing,
+      };
+    }
+    if (!(
+      error instanceof M1TransportError || error instanceof M1RejectedError
+    )) {
+      throw error;
+    }
+    const isFinal =
+      error instanceof M1RejectedError || attempt >= M1_MAX_ATTEMPTS;
+    this.logger.warn(
+      `M1 failed analysisId=${analysisId} attempt=${attempt} reason=${error.reason} final=${isFinal}`,
+    );
+    await this.finishAttempt(brokerageId, analysisId, attempt, {
+      status: isFinal
+        ? MessageAnalysisStatus.FAILED
+        : MessageAnalysisStatus.PENDING,
+      lastError: error.reason,
+    });
+    return isFinal
+      ? { result: 'FAILED' }
+      : {
+          result: 'UNREAD',
+          code: `m1_${error.reason}`,
+          attempts: attempt,
+          needsFixing: false,
+        };
+  }
+
+  /** Fenced to this attempt: a stale worker must not overwrite a newer result. */
+  private async finishAttempt(
+    brokerageId: string,
+    analysisId: string,
+    attempt: number,
+    data: Prisma.MessageAnalysisUpdateManyMutationInput,
+  ): Promise<boolean> {
+    const { count } = await this.prisma.tenantTransactionFor(
+      brokerageId,
+      (tx) =>
         tx.messageAnalysis.updateMany({
           where: {
             id: analysisId,
             status: MessageAnalysisStatus.PENDING,
-            attempts: attemptNumber,
+            attempts: attempt,
           },
-          data: { status, lastError },
+          data,
         }),
-      );
-    } catch (persistError: unknown) {
-      this.logger.error(
-        `Failed to persist M1 failure state for analysisId=${analysisId}: ${
-          persistError instanceof Error ? persistError.name : 'unknown'
-        }`,
-      );
-    }
+    );
+    return count > 0;
   }
 }

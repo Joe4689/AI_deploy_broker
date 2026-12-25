@@ -49,7 +49,7 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 | Today | After |
 |---|---|
 | M1 reads a client message the moment it is logged | It is read on the next press. AI suggestions appear then |
-| A 5-minute job retries failed readings by itself | The next press retries them. The job only closes runs that died |
+| A 5-minute job retries failed readings by itself | The next press retries them. The job is removed |
 | M1 falls back to a keyword list when a model fails | No silent fallback: the message stays unread and is retried |
 | M1 knows 10 intents and 11 slots | 24 intents and 13 slots |
 | M1 has its own WhatsApp demo endpoint | Removed. It is unused, and it would call paid models outside a run |
@@ -165,7 +165,7 @@ sequenceDiagram
         B-->>W: messages read, leads scored
     end
     B->>D: Collect unread client messages
-    par 4 messages at a time
+    par 5 messages at a time
         B->>M: Message and up to 8 earlier ones
         M->>M: Clean, detect Arabizi, redact
         par
@@ -194,8 +194,8 @@ sequenceDiagram
 - **Limit:** 200 messages per run, leads with the newest client messages first. The rest wait for the
   next press, and the page says so.
 - **Never a partial score.** If a lead still has an unread message after the reading step, it keeps its
-  previous score and is counted as not updated. After 3 failed attempts the message is stored as abstained
-  (`processing_failed`), goes to review, and the lead is scored without it.
+  previous score and is counted as not updated. After 3 failed attempts the message stays failed,
+  goes to review (`processing_failed`), and the lead is scored without it.
 - **Open leads only.** Won and lost leads are skipped.
 - **The timer** makes one run per brokerage, covering all its active brokers. If a manual run is in progress it
   waits for the next check.
@@ -402,11 +402,10 @@ the detailed reference.
 | Endpoint | Who | Result |
 |---|---|---|
 | `POST /scoring-runs` | Broker, team leader | `202` with the run. No body: the caller's role sets the scope |
-| `GET /scoring-runs/latest` | Broker, team leader | The newest run that covers the caller, or `null` |
-| `GET /scoring-runs/:id` | Anyone the run covers, or its starter | The run. `404` for everyone else |
-
+| `GET /scoring-runs/latest` | Broker, team leader | The newest run that covers the caller. Empty before the first one |
+| `GET /scoring-runs/:id` | Anyone the run covers, their team leader, or its starter | The run. `404` for everyone else |
 | `GET /scoring-rules` | Broker, team leader | The points of the caller's team, their version, who saved them and when, and the thesis points |
-| `PUT /scoring-rules` | Team leader | Saves a new version for their team. `400` when a value is out of range, `409` when someone else saved first |
+| `PUT /scoring-rules` | Team leader | Saves a new version for their team. `400` lists every value out of range. `409` (`RULES_CHANGED`) when someone else saved first |
 
 | Error on `POST` | Code | Meaning |
 |---|---|---|
@@ -420,7 +419,23 @@ the detailed reference.
   "providers": { "intents": "jev-1.16", "slots": "gpt-6-luna" },
   "messages": { "total": 18, "read": 7, "failed": 0, "left": 0 },
   "leads": { "total": 11, "scored": 0, "notUpdated": 0 },
-  "startedAt": "2026-12-25T16:00:00Z", "finishedAt": null
+  "error": null, "startedAt": "2026-12-25T16:00:00Z", "finishedAt": null
+}
+```
+
+`error` says why messages were left unread, or why the run failed. A run that skipped messages during an outage
+still ends as `COMPLETED`, because it scored every lead it could.
+
+`PUT /scoring-rules` takes the whole table and the version it was loaded with:
+
+```json
+{
+  "basedOnVersion": 2,
+  "points": {
+    "intents": { "viewing_request": 30, "price_inquiry": 25, "...": 0 },
+    "details": { "budget": 10, "place": 5, "propertyType": 5, "size": 5 },
+    "detailsMax": 20, "fastReply": 10
+  }
 }
 ```
 
@@ -431,14 +446,17 @@ run. `score` stays for existing callers. The lead page also gets the last 7 scor
 "scoring": {
   "state": "SCORED", "score": 68, "bucket": "WARM",
   "reasons": [
-    { "code": "budget_stated", "points": 10 },
+    { "code": "detail_budget", "points": 10 },
     { "code": "viewing_request", "points": 7.5, "at": "2026-12-21T16:00:00Z", "activityId": "cm..." }
   ],
-  "scoredAt": "2026-12-25T16:00:09Z", "rulesVersion": "m2-policy-1.0.0"
+  "scoredAt": "2026-12-25T16:00:09Z", "rulesVersion": "m2-policy-1.0.0", "pointsVersion": 0
 }
 ```
 
-`GET /team/leads` also gains `sortBy=score` and `bucket=HOT|WARM|COLD`.
+A reason's code is an intent, `detail_budget`, `detail_place`, `detail_propertyType`, `detail_size` or
+`fast_reply`. `pointsVersion` 0 means the thesis points.
+
+Both lists gain `bucket=HOT|WARM|COLD`, and `GET /team/leads` also gains `sortBy=score`.
 
 ### M1 service
 
@@ -475,8 +493,8 @@ it passed. It is not a probability.
 | See a score | Own leads | Own team's leads | No |
 
 **What leaves the system:** the cleaned message and up to 8 earlier ones. Phones, emails, ID numbers, links
-and the known client and broker names are replaced first. Requests ask OpenRouter for providers that do not
-store data. Whether both models have such a provider is *Open* and is checked in milestone 2.
+and the known client and broker names are replaced first. Requests are only sent to providers that do not
+store data. Both models have one (checked on 2026-12-25).
 
 **Limit of redaction:** a third person's name typed in a chat is not caught, and neither is a known name written
 in the other alphabet. That is acceptable for invented
@@ -507,7 +525,7 @@ committed, logged or sent to the browser.
 | Key invalid or out of credit | Reading stops at once | "The AI service needs attention" |
 | Model returns a bad format | The message goes to review | A review mark on the message |
 | M1 down | Leads with unread messages keep their old score. The others are still rescored | As above |
-| Backend restarts during a run | After 5 minutes without a heartbeat the run is closed as failed | "The last run stopped. Press again" |
+| Backend restarts during a run | After 2 minutes without a heartbeat the run counts as failed, and the next press can start | "The last run stopped. Press again" |
 | Two people press together | The second press starts nothing if the runs share a broker | The running run's progress, then the button again for any leads it did not cover |
 
 An out-of-credit or down provider does not use up a message's 3 attempts, so an outage never pushes
@@ -587,11 +605,11 @@ Each milestone is one pull request, shown to the owner before the next begins.
 - [x] Needs from the owner: an OpenRouter key with a spending limit
 
 **3. Scoring**
-- [ ] Score rules with the worked examples as tests
-- [ ] Runs: scope, overlap, progress, resume. Reading moves from logging to the press
-- [ ] A provider outage does not use up a message's 3 attempts
-- [ ] New fields on the lead endpoints
-- [ ] Points table saved per team, with versions and its endpoints
+- [x] Score rules with the worked examples as tests
+- [x] Runs: scope, overlap, progress, resume. Reading moves from logging to the press
+- [x] A provider outage does not use up a message's 3 attempts
+- [x] New fields on the lead endpoints
+- [x] Points table saved per team, with versions and its endpoints
 
 **4. Screens and demo**
 - [ ] Button and progress on the leads and team leads pages. Scores, reasons and filters switched on

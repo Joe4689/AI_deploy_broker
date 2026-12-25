@@ -14,6 +14,8 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import type { LeadBucket } from '../../scoring/score-lead';
+import { LEAD_BUCKETS } from '../../leads/dto/lead-scoring.dto';
 import { NoControlCharacters } from '../../common/validation/no-control-characters.decorator';
 import {
   USER_ID_MAX_LENGTH,
@@ -40,7 +42,8 @@ export class GetTeamLeadsQueryDto {
   @MaxLength(USER_ID_MAX_LENGTH)
   @NoControlCharacters()
   @Matches(USER_ID_REGEX, {
-    message: 'assigneeId must contain only alphanumeric characters, hyphens, or underscores',
+    message:
+      'assigneeId must contain only alphanumeric characters, hyphens, or underscores',
   })
   assigneeId?: string;
 
@@ -89,6 +92,24 @@ export class GetTeamLeadsQueryDto {
   @NoControlCharacters()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   search?: string;
+
+  @ApiPropertyOptional({
+    enum: LEAD_BUCKETS,
+    description: 'Filter by score: HOT from 70, WARM from 40, COLD below',
+  })
+  @IsOptional()
+  @IsIn(LEAD_BUCKETS)
+  bucket?: LeadBucket;
+
+  @ApiPropertyOptional({
+    enum: ['nextFollowUpAt', 'score'],
+    default: 'nextFollowUpAt',
+    description:
+      'Sort by next follow-up (soonest first) or score (highest first)',
+  })
+  @IsOptional()
+  @IsIn(['nextFollowUpAt', 'score'])
+  sortBy: 'nextFollowUpAt' | 'score' = 'nextFollowUpAt';
 
   @ApiPropertyOptional({
     minimum: 1,

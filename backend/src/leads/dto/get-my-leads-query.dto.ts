@@ -12,6 +12,8 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import type { LeadBucket } from '../../scoring/score-lead';
+import { LEAD_BUCKETS } from './lead-scoring.dto';
 import { NoControlCharacters } from '../../common/validation/no-control-characters.decorator';
 
 export class GetMyLeadsQueryDto {
@@ -65,11 +67,20 @@ export class GetMyLeadsQueryDto {
 
   @ApiPropertyOptional({
     enum: ['overdue', 'today', 'upcoming'],
-    description: 'Filter by follow-up timing relative to Africa/Cairo day bounds',
+    description:
+      'Filter by follow-up timing relative to Africa/Cairo day bounds',
   })
   @IsOptional()
   @IsIn(['overdue', 'today', 'upcoming'])
   followUp?: 'overdue' | 'today' | 'upcoming';
+
+  @ApiPropertyOptional({
+    enum: LEAD_BUCKETS,
+    description: 'Filter by score: HOT from 70, WARM from 40, COLD below',
+  })
+  @IsOptional()
+  @IsIn(LEAD_BUCKETS)
+  bucket?: LeadBucket;
 
   @ApiPropertyOptional({
     enum: [
@@ -80,22 +91,13 @@ export class GetMyLeadsQueryDto {
       'lastContactedAt',
     ],
     default: 'nextFollowUpAt',
-    description: 'Sort field (default: nextFollowUpAt asc nulls last, then createdAt desc)',
+    description:
+      'Sort field (default: nextFollowUpAt asc nulls last, then createdAt desc)',
   })
   @IsOptional()
-  @IsIn([
-    'nextFollowUpAt',
-    'createdAt',
-    'priority',
-    'score',
-    'lastContactedAt',
-  ])
+  @IsIn(['nextFollowUpAt', 'createdAt', 'priority', 'score', 'lastContactedAt'])
   sortBy?:
-    | 'nextFollowUpAt'
-    | 'createdAt'
-    | 'priority'
-    | 'score'
-    | 'lastContactedAt';
+    'nextFollowUpAt' | 'createdAt' | 'priority' | 'score' | 'lastContactedAt';
 
   @ApiPropertyOptional({
     enum: ['asc', 'desc'],

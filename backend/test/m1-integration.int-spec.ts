@@ -7,13 +7,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test } from '@nestjs/testing';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
-import { M1_RETRY_CRON_NAME } from '../src/m1/m1-retry.scheduler';
 import { MessageAnalysisService } from '../src/m1/message-analysis.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { StorageService } from '../src/storage/storage.service';
@@ -178,6 +176,16 @@ describe('M1 Message Understanding Integration (Integration)', () => {
       ],
     );
   };
+
+  const logClientMessage = (leadId: string, content: string) =>
+    request(app.getHttpServer())
+      .post(`/api/v1/leads/${leadId}/activities`)
+      .set('Authorization', `Bearer ${cairoBroker1Token}`)
+      .send({ type: 'WHATSAPP', direction: 'INBOUND', content })
+      .expect(201);
+
+  const readMessage = (id: string, attempts = 0) =>
+    messageAnalysisService.read('brk-cairo-prime-1', { id, attempts });
 
   const cleanupTestData = async () => {
     for (const res of openResponses) {
@@ -429,12 +437,7 @@ describe('M1 Message Understanding Integration (Integration)', () => {
     }
   });
 
-  it('disables the M1 retry cron when NOTIFICATIONS_SCHEDULER_ENABLED is false', () => {
-    const schedulerRegistry = app.get(SchedulerRegistry);
-    expect(schedulerRegistry.doesExist('cron', M1_RETRY_CRON_NAME)).toBe(false);
-  });
-
-  it('analyzes inbound WHATSAPP inline (DONE), sends X-Internal-Token and 8-message oldest-first context, and leaves lead NEW without lastContactedAt', async () => {
+  it('queues inbound WHATSAPP, then reads it once: sends X-Internal-Token and 8-message oldest-first context, and leaves lead NEW without lastContactedAt', async () => {
     const leadId = 'clh1m1lead000000000000001';
     await insertTestLead({ id: leadId, status: 'NEW' });
 
@@ -464,26 +467,28 @@ describe('M1 Message Understanding Integration (Integration)', () => {
       [leadId, new Date(baseTime + 9.8 * 60_000).toISOString()],
     );
 
-    enqueueJson(200, validM1Payload());
-
-    const res = await request(app.getHttpServer())
-      .post(`/api/v1/leads/${leadId}/activities`)
-      .set('Authorization', `Bearer ${cairoBroker1Token}`)
-      .send({
-        type: 'WHATSAPP',
-        direction: 'INBOUND',
-        content: 'طب ممكن 2 مليون تقسيط؟',
-      })
-      .expect(201);
+    const res = await logClientMessage(leadId, 'طب ممكن 2 مليون تقسيط؟');
 
     expect(res.body.direction).toBe('INBOUND');
     expect(res.body.lead.status).toBe('NEW');
     expect(res.body.lead.lastContactedAt).toBeNull();
     expect(res.body.aiAnalysis).toEqual({
       id: expect.any(String),
-      status: 'DONE',
+      status: 'PENDING',
       needsReview: false,
     });
+    expect(recordedRequests).toHaveLength(0);
+
+    enqueueJson(200, validM1Payload());
+    // Two workers at once: one reads, the other steps back
+    const outcomes = await Promise.all([
+      readMessage(res.body.aiAnalysis.id),
+      readMessage(res.body.aiAnalysis.id),
+    ]);
+    expect(outcomes.map(({ result }) => result).sort()).toEqual([
+      'DONE',
+      'TAKEN',
+    ]);
 
     // Verify M1 HTTP request headers, body, and oldest-first 8-message context
     expect(recordedRequests).toHaveLength(1);
@@ -540,253 +545,114 @@ describe('M1 Message Understanding Integration (Integration)', () => {
     expect(alexRows).toEqual([]);
   });
 
-  it('sets aiAnalysis.needsReview=true when M1 returns abstained=true', async () => {
-    const leadId = 'clh1m1lead000000000000002';
-    await insertTestLead({ id: leadId });
-    enqueueJson(
-      200,
-      validM1Payload({ abstained: true, abstain_reason: 'low_margin' }),
-    );
+  describe('when a message cannot be read', () => {
+    const readFailing = async (leadId: string, enqueue: () => void) => {
+      await insertTestLead({ id: leadId });
+      const res = await logClientMessage(leadId, 'ممكن تفاصيل الفيلا؟');
+      enqueue();
+      return res.body.aiAnalysis.id as string;
+    };
+    const findAnalysis = async (id: string) =>
+      (
+        await ownerPool.query(
+          `SELECT status, attempts, "lastError" FROM message_analyses WHERE id = $1`,
+          [id],
+        )
+      ).rows[0];
 
-    const res = await request(app.getHttpServer())
-      .post(`/api/v1/leads/${leadId}/activities`)
-      .set('Authorization', `Bearer ${cairoBroker1Token}`)
-      .send({
-        type: 'WHATSAPP',
-        direction: 'INBOUND',
-        content: 'تمام',
-      })
-      .expect(201);
-
-    expect(res.body.aiAnalysis).toEqual({
-      id: expect.any(String),
-      status: 'DONE',
-      needsReview: true,
-    });
-  });
-
-  it('returns 201 PENDING on M1 503 and retryPending transitions it to DONE (claiming once under concurrency)', async () => {
-    const leadId = 'clh1m1lead000000000000003';
-    await insertTestLead({ id: leadId });
-
-    enqueueJson(503, { detail: 'temporarily unavailable' });
-
-    const res = await request(app.getHttpServer())
-      .post(`/api/v1/leads/${leadId}/activities`)
-      .set('Authorization', `Bearer ${cairoBroker1Token}`)
-      .send({
-        type: 'WHATSAPP',
-        direction: 'INBOUND',
-        content: 'ممكن تفاصيل الفيلا؟',
-      })
-      .expect(201);
-
-    expect(res.body.aiAnalysis).toEqual({
-      id: expect.any(String),
-      status: 'PENDING',
-      needsReview: false,
-    });
-
-    const beforeRetry = await ownerPool.query(
-      `SELECT status, attempts, "lastError" FROM message_analyses WHERE id = $1`,
-      [res.body.aiAnalysis.id],
-    );
-    expect(beforeRetry.rows[0]).toEqual({
-      status: 'PENDING',
-      attempts: 1,
-      lastError: 'http_5xx',
-    });
-
-    // Too recent (< 1 minute): retryPending(now) does nothing
-    await messageAnalysisService.retryPending(new Date());
-    expect(recordedRequests).toHaveLength(1);
-
-    // > 1 minute later: concurrent retryPending calls only call M1 once and transition to DONE
-    enqueueJson(200, validM1Payload({ trace_id: 'tr_retry_done' }));
-    const twoMinutesLater = new Date(Date.now() + 2 * 60_000);
-    await Promise.all([
-      messageAnalysisService.retryPending(twoMinutesLater),
-      messageAnalysisService.retryPending(twoMinutesLater),
-    ]);
-
-    expect(recordedRequests).toHaveLength(2);
-    const afterRetry = await ownerPool.query(
-      `SELECT status, attempts, "lastError", "traceId" FROM message_analyses WHERE id = $1`,
-      [res.body.aiAnalysis.id],
-    );
-    expect(afterRetry.rows[0]).toEqual({
-      status: 'DONE',
-      attempts: 2,
-      lastError: null,
-      traceId: 'tr_retry_done',
-    });
-  });
-
-  it('keeps a 429 from M1 PENDING for retry instead of failing it', async () => {
-    const leadId = 'clh1m1lead000000000000015';
-    await insertTestLead({ id: leadId });
-    enqueueJson(429, { detail: 'slow down' });
-
-    const res = await request(app.getHttpServer())
-      .post(`/api/v1/leads/${leadId}/activities`)
-      .set('Authorization', `Bearer ${cairoBroker1Token}`)
-      .send({ type: 'WHATSAPP', direction: 'INBOUND', content: 'عايز شقة' })
-      .expect(201);
-
-    expect(res.body.aiAnalysis.status).toBe('PENDING');
-  });
-
-  it('fails an abandoned last attempt without calling M1 again', async () => {
-    const leadId = 'clh1m1lead000000000000014';
-    await insertTestLead({ id: leadId });
-    enqueueJson(503, { detail: 'down' });
-
-    const res = await request(app.getHttpServer())
-      .post(`/api/v1/leads/${leadId}/activities`)
-      .set('Authorization', `Bearer ${cairoBroker1Token}`)
-      .send({ type: 'WHATSAPP', direction: 'INBOUND', content: 'عايز شقة' })
-      .expect(201);
-    // Simulate a worker that claimed attempt 3 and died before writing a result
-    await ownerPool.query(
-      `UPDATE message_analyses SET attempts = 3 WHERE id = $1`,
-      [res.body.aiAnalysis.id],
-    );
-    const callsBefore = recordedRequests.length;
-
-    await messageAnalysisService.retryPending(
-      new Date(Date.now() + 10 * 60_000),
-    );
-
-    const row = await ownerPool.query(
-      `SELECT status, "lastError" FROM message_analyses WHERE id = $1`,
-      [res.body.aiAnalysis.id],
-    );
-    expect(row.rows[0]).toEqual({ status: 'FAILED', lastError: 'abandoned' });
-    expect(recordedRequests.length).toBe(callsBefore);
-  });
-
-  it('marks PENDING analysis as FAILED when retryPending reaches 3 attempts', async () => {
-    const leadId = 'clh1m1lead000000000000004';
-    await insertTestLead({ id: leadId });
-
-    enqueueJson(503, { detail: 'down 1' });
-    enqueueJson(503, { detail: 'down 2' });
-    enqueueJson(503, { detail: 'down 3' });
-
-    const res = await request(app.getHttpServer())
-      .post(`/api/v1/leads/${leadId}/activities`)
-      .set('Authorization', `Bearer ${cairoBroker1Token}`)
-      .send({
-        type: 'WHATSAPP',
-        direction: 'INBOUND',
-        content: 'عايز شقة',
-      })
-      .expect(201);
-
-    await messageAnalysisService.retryPending(
-      new Date(Date.now() + 2 * 60_000),
-    );
-    const mid = await ownerPool.query(
-      `SELECT status, attempts FROM message_analyses WHERE id = $1`,
-      [res.body.aiAnalysis.id],
-    );
-    expect(mid.rows[0]).toEqual({ status: 'PENDING', attempts: 2 });
-
-    await messageAnalysisService.retryPending(
-      new Date(Date.now() + 4 * 60_000),
-    );
-    const end = await ownerPool.query(
-      `SELECT status, attempts, "lastError" FROM message_analyses WHERE id = $1`,
-      [res.body.aiAnalysis.id],
-    );
-    expect(end.rows[0]).toEqual({
-      status: 'FAILED',
-      attempts: 3,
-      lastError: 'http_5xx',
-    });
-
-    // No further M1 calls after FAILED
-    await messageAnalysisService.retryPending(
-      new Date(Date.now() + 10 * 60_000),
-    );
-    expect(recordedRequests).toHaveLength(3);
-  });
-
-  it('returns 201 FAILED on M1 400 or invalid JSON', async () => {
-    const leadId = 'clh1m1lead000000000000005';
-    await insertTestLead({ id: leadId });
-
-    enqueueJson(400, { detail: 'bad payload' });
-    const res400 = await request(app.getHttpServer())
-      .post(`/api/v1/leads/${leadId}/activities`)
-      .set('Authorization', `Bearer ${cairoBroker1Token}`)
-      .send({
-        type: 'WHATSAPP',
-        direction: 'INBOUND',
-        content: 'رسالة ١',
-      })
-      .expect(201);
-    expect(res400.body.aiAnalysis.status).toBe('FAILED');
-
-    enqueueRaw(200, '{invalid-json');
-    const resInvalidJson = await request(app.getHttpServer())
-      .post(`/api/v1/leads/${leadId}/activities`)
-      .set('Authorization', `Bearer ${cairoBroker1Token}`)
-      .send({
-        type: 'WHATSAPP',
-        direction: 'INBOUND',
-        content: 'رسالة ٢',
-      })
-      .expect(201);
-    expect(resInvalidJson.body.aiAnalysis.status).toBe('FAILED');
-
-    const { rows } = await ownerPool.query(
-      `SELECT id, status, "lastError" FROM message_analyses WHERE "leadId" = $1 ORDER BY "createdAt" ASC`,
-      [leadId],
-    );
-    expect(rows).toEqual([
-      {
-        id: res400.body.aiAnalysis.id,
-        status: 'FAILED',
-        lastError: 'http_4xx',
+    it.each<[string, number, Record<string, unknown>, string, boolean]>([
+      ['is down', 503, { detail: 'provider_down' }, 'provider_down', false],
+      [
+        'is out of credit',
+        503,
+        { detail: 'provider_out_of_credit' },
+        'provider_out_of_credit',
+        true,
+      ],
+      ['is busy', 429, { detail: 'slow down' }, 'm1_busy', false],
+      [
+        'refuses our token',
+        401,
+        { detail: 'invalid_internal_token' },
+        'm1_token_rejected',
+        true,
+      ],
+    ])(
+      'gives the attempt back when M1 %s',
+      async (_name, status, body, code, needsFixing) => {
+        const id = await readFailing('clh1m1lead000000000000003', () =>
+          enqueueJson(status, body),
+        );
+        expect(await readMessage(id)).toEqual({
+          result: 'UNREAD',
+          code,
+          attempts: 0,
+          needsFixing,
+        });
+        expect(await findAnalysis(id)).toEqual({
+          status: 'PENDING',
+          attempts: 0,
+          lastError: code,
+        });
       },
-      {
-        id: resInvalidJson.body.aiAnalysis.id,
+    );
+
+    it('gives up after 3 timeouts, and shows the message for review', async () => {
+      const leadId = 'clh1m1lead000000000000004';
+      const id = await readFailing(leadId, () => {
+        enqueueHang();
+        enqueueJson(504, { detail: 'provider_timeout' });
+        enqueueHang();
+      });
+      expect(await readMessage(id, 0)).toMatchObject({
+        result: 'UNREAD',
+        code: 'm1_timeout',
+        attempts: 1,
+      });
+      expect(await readMessage(id, 1)).toMatchObject({ attempts: 2 });
+      expect(await readMessage(id, 2)).toEqual({ result: 'FAILED' });
+      expect(await findAnalysis(id)).toEqual({
         status: 'FAILED',
-        lastError: 'invalid_response',
-      },
-    ]);
-  });
+        attempts: 3,
+        lastError: 'timeout',
+      });
+      // It is finished: nobody can claim it again
+      expect(await readMessage(id, 3)).toEqual({ result: 'TAKEN' });
+      expect(recordedRequests).toHaveLength(3);
 
-  it('returns 201 PENDING with lastError=timeout when M1 hangs past timeout', async () => {
-    const leadId = 'clh1m1lead000000000000006';
-    await insertTestLead({ id: leadId });
-    enqueueHang();
-
-    const res = await request(app.getHttpServer())
-      .post(`/api/v1/leads/${leadId}/activities`)
-      .set('Authorization', `Bearer ${cairoBroker1Token}`)
-      .send({
-        type: 'WHATSAPP',
-        direction: 'INBOUND',
-        content: 'في حد موجود؟',
-      })
-      .expect(201);
-
-    expect(res.body.aiAnalysis).toEqual({
-      id: expect.any(String),
-      status: 'PENDING',
-      needsReview: false,
+      const list = await request(app.getHttpServer())
+        .get(`/api/v1/leads/${leadId}/ai-suggestions`)
+        .set('Authorization', `Bearer ${cairoBroker1Token}`)
+        .expect(200);
+      expect(list.body).toMatchObject([
+        {
+          analysisId: id,
+          suggestions: [],
+          abstained: true,
+          abstainReason: 'processing_failed',
+          needsReview: true,
+        },
+      ]);
+      await request(app.getHttpServer())
+        .post(`/api/v1/leads/${leadId}/ai-suggestions/${id}/dismiss`)
+        .set('Authorization', `Bearer ${cairoBroker1Token}`)
+        .expect(200);
     });
 
-    const { rows } = await ownerPool.query(
-      `SELECT status, attempts, "lastError" FROM message_analyses WHERE id = $1`,
-      [res.body.aiAnalysis.id],
-    );
-    expect(rows[0]).toEqual({
-      status: 'PENDING',
-      attempts: 1,
-      lastError: 'timeout',
+    it.each<[string, () => void, string]>([
+      ['M1 answers 422', () => enqueueJson(422, { detail: 'bad' }), 'http_4xx'],
+      [
+        'M1 answers invalid JSON',
+        () => enqueueRaw(200, '{invalid'),
+        'invalid_response',
+      ],
+    ])('gives up at once when %s', async (_name, enqueue, reason) => {
+      const id = await readFailing('clh1m1lead000000000000005', enqueue);
+      expect(await readMessage(id)).toEqual({ result: 'FAILED' });
+      expect(await findAnalysis(id)).toMatchObject({
+        status: 'FAILED',
+        lastError: reason,
+      });
     });
   });
 
@@ -833,16 +699,7 @@ describe('M1 Message Understanding Integration (Integration)', () => {
       .set('Authorization', `Bearer ${cairoBroker1Token}`)
       .expect(200);
 
-    enqueueJson(200, validM1Payload());
-    await request(app.getHttpServer())
-      .post(`/api/v1/leads/${leadId}/activities`)
-      .set('Authorization', `Bearer ${cairoBroker1Token}`)
-      .send({
-        type: 'WHATSAPP',
-        direction: 'INBOUND',
-        content: 'ابعتلي التفاصيل',
-      })
-      .expect(201);
+    await logClientMessage(leadId, 'ابعتلي التفاصيل');
 
     const afterDash = await request(app.getHttpServer())
       .get('/api/v1/dashboard/me?period=week')
@@ -874,17 +731,11 @@ describe('M1 Message Understanding Integration (Integration)', () => {
       content: string,
       payload: Record<string, unknown>,
     ) => {
+      const res = await logClientMessage(leadId, content);
+      const id = res.body.aiAnalysis.id as string;
       enqueueJson(200, payload);
-      const res = await request(app.getHttpServer())
-        .post(`/api/v1/leads/${leadId}/activities`)
-        .set('Authorization', `Bearer ${cairoBroker1Token}`)
-        .send({
-          type: 'WHATSAPP',
-          direction: 'INBOUND',
-          content,
-        })
-        .expect(201);
-      return res.body.aiAnalysis.id as string;
+      expect(await readMessage(id)).toMatchObject({ result: 'DONE' });
+      return id;
     };
 
     it('GET lists unresolved DONE analyses newest-first with excerpt <= 120 chars, abstained with needsReview=true and [] suggestions, and enforces team/tenant access', async () => {
@@ -934,17 +785,8 @@ describe('M1 Message Understanding Integration (Integration)', () => {
         }),
       );
 
-      // Also insert a PENDING analysis (must not appear in GET)
-      enqueueJson(503, { detail: 'down' });
-      await request(app.getHttpServer())
-        .post(`/api/v1/leads/${leadId}/activities`)
-        .set('Authorization', `Bearer ${cairoBroker1Token}`)
-        .send({
-          type: 'WHATSAPP',
-          direction: 'INBOUND',
-          content: 'pending message',
-        })
-        .expect(201);
+      // An unread message must not appear in GET
+      await logClientMessage(leadId, 'pending message');
 
       // Assignee GET
       const brokerRes = await request(app.getHttpServer())

@@ -40,7 +40,8 @@ export class AiSuggestionsService {
   ) {}
 
   /**
-   * Lists up to 20 unresolved DONE analyses for a readable lead, newest first.
+   * Lists up to 20 unresolved readings for a readable lead, newest first. One that failed has nothing
+   * to suggest and needs review.
    */
   async listSuggestions(
     leadId: string,
@@ -52,7 +53,7 @@ export class AiSuggestionsService {
     const analyses = await this.prisma.tenant.messageAnalysis.findMany({
       where: {
         leadId: lead.id,
-        status: MessageAnalysisStatus.DONE,
+        status: { not: MessageAnalysisStatus.PENDING },
         ...(includeResolved ? {} : { suggestionsResolvedAt: null }),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -60,6 +61,7 @@ export class AiSuggestionsService {
       select: {
         id: true,
         activityId: true,
+        status: true,
         createdAt: true,
         intents: true,
         slots: true,
@@ -78,7 +80,8 @@ export class AiSuggestionsService {
     });
 
     return analyses.map((analysis) => {
-      const abstained = analysis.abstained ?? false;
+      const failed = analysis.status === MessageAnalysisStatus.FAILED;
+      const abstained = failed || (analysis.abstained ?? false);
       const resolved = analysis.suggestionsResolvedAt !== null;
       const mapped = mapSuggestions(parseStoredSlots(analysis.slots), lead);
 
@@ -94,7 +97,7 @@ export class AiSuggestionsService {
         suggestions: abstained || resolved ? [] : mapped.suggestions,
         details: mapped.details,
         abstained,
-        abstainReason: analysis.abstainReason,
+        abstainReason: failed ? 'processing_failed' : analysis.abstainReason,
         needsReview: abstained,
         traceId: analysis.traceId,
         modelVersion: analysis.modelVersion,
@@ -239,7 +242,7 @@ export class AiSuggestionsService {
   }
 
   /**
-   * Dismisses an unresolved DONE analysis (including abstained ones) for a writable lead.
+   * Dismisses an unresolved reading (including abstained and failed ones) for a writable lead.
    */
   async dismissSuggestions(
     leadId: string,
@@ -261,7 +264,7 @@ export class AiSuggestionsService {
       if (
         !analysis ||
         analysis.leadId !== lead.id ||
-        analysis.status !== MessageAnalysisStatus.DONE
+        analysis.status === MessageAnalysisStatus.PENDING
       ) {
         throw new NotFoundException('AI analysis not found');
       }

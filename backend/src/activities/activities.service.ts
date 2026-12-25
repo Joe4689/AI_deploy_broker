@@ -50,7 +50,7 @@ export class ActivitiesService {
     const direction = dto.direction ?? ActivityDirection.OUTBOUND;
     const isInbound = direction === ActivityDirection.INBOUND;
 
-    const { activity, updatedLead, analysisId } =
+    const { activity, updatedLead, aiAnalysis } =
       await this.prisma.tenantTransaction(async (tx) => {
         // 1. Verify assignee write access inside transaction
         const lead = await this.leadAccessService.findWritable(
@@ -118,8 +118,8 @@ export class ActivitiesService {
           include: ACTIVITY_INCLUDE,
         });
 
-        // 4b. Same transaction, so a committed client message always has an analysis to retry
-        const analysisId = isInbound
+        // 4b. Queue the client message for the next scoring run
+        const aiAnalysis: AiAnalysisSummaryDto | null = isInbound
           ? await this.messageAnalysisService.createPending(tx, {
               brokerageId: lead.brokerageId,
               leadId: lead.id,
@@ -174,17 +174,9 @@ export class ActivitiesService {
         return {
           activity: createdActivity,
           updatedLead: leadSummary,
-          analysisId,
+          aiAnalysis,
         };
       });
-
-    // After commit; analyzeActivity never throws and never fails this request
-    const aiAnalysis: AiAnalysisSummaryDto | null = analysisId
-      ? await this.messageAnalysisService.analyzeActivity(
-          activity.brokerageId,
-          analysisId,
-        )
-      : null;
 
     return this.mapper.toCreateResponseDto(activity, updatedLead, aiAnalysis);
   }

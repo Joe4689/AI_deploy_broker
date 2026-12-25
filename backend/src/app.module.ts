@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ClsModule } from 'nestjs-cls';
 import { ActivitiesModule } from './activities/activities.module';
+import { ScoringModule } from './scoring/scoring.module';
 import { AiFeedbackModule } from './ai-feedback/ai-feedback.module';
 import { AuthModule } from './auth/auth.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
@@ -56,6 +57,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     LeadsModule,
     ActivitiesModule,
     M1Module,
+    ScoringModule,
     FollowUpsModule,
     PropertiesModule,
     SiteVisitsModule,

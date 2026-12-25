@@ -16,6 +16,7 @@ import {
 import { FieldCryptoService } from '../crypto/field-crypto.service';
 import { getCairoPeriodBounds } from '../dashboard/utils/period-bounds.util';
 import { LEAD_INCLUDE, LeadMapper } from '../leads/mappers/lead.mapper';
+import { buildBucketFilter } from '../leads/utils/lead-score.util';
 import { buildLeadSearchFilter } from '../leads/utils/lead-search.util';
 import { isClosedLeadStatus } from '../leads/utils/lead-transition.util';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -148,7 +149,17 @@ export class TeamService {
     user: Pick<User, 'id' | 'role' | 'brokerageId'>,
     now: Date = new Date(),
   ): Promise<TeamLeadListResponseDto> {
-    const { assigneeId, status, stuck, search, tab, page, limit } = query;
+    const {
+      assigneeId,
+      status,
+      stuck,
+      search,
+      tab,
+      bucket,
+      sortBy,
+      page,
+      limit,
+    } = query;
 
     return this.prisma.tenantTransaction(async (tx) => {
       const memberIds = await this.teamAccessService.getLedTeamMemberIds(
@@ -201,6 +212,9 @@ export class TeamService {
       if (stuck === true) {
         andConditions.push(buildStuckLeadFilter(now));
       }
+      if (bucket) {
+        andConditions.push({ score: buildBucketFilter(bucket) });
+      }
       if (tab === 'unreplied') {
         andConditions.push({ id: { in: unrepliedIds } });
       } else if (tab === 'stale') {
@@ -215,6 +229,9 @@ export class TeamService {
       };
 
       const orderBy: Prisma.LeadOrderByWithRelationInput[] = [
+        ...(sortBy === 'score'
+          ? [{ score: { sort: 'desc', nulls: 'last' } } as const]
+          : []),
         { nextFollowUpAt: { sort: 'asc', nulls: 'last' } },
         { createdAt: 'desc' },
         { id: 'asc' },
@@ -529,7 +546,8 @@ export class TeamService {
       if (recentNudge) {
         throw new HttpException(
           {
-            message: 'You can only nudge this team member once every 10 minutes',
+            message:
+              'You can only nudge this team member once every 10 minutes',
             error: 'Too Many Requests',
           },
           HttpStatus.TOO_MANY_REQUESTS,

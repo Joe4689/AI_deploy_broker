@@ -106,7 +106,8 @@ export class ActivityDto {
   @ApiPropertyOptional({
     type: () => ActivityUserSummaryDto,
     nullable: true,
-    description: 'Previous owner for LEAD_REASSIGNED / LEAD_WITHDRAWN activities',
+    description:
+      'Previous owner for LEAD_REASSIGNED / LEAD_WITHDRAWN activities',
   })
   fromUser?: ActivityUserSummaryDto | null;
 
@@ -146,7 +147,7 @@ export class CreateActivityResponseDto extends ActivityDto {
     type: () => AiAnalysisSummaryDto,
     nullable: true,
     description:
-      'AI analysis summary (null unless INBOUND WHATSAPP and M1 is configured)',
+      'Place in the queue for the next scoring run (null unless INBOUND WHATSAPP and M1 is configured)',
   })
   aiAnalysis!: AiAnalysisSummaryDto | null;
 }
@@ -161,7 +162,8 @@ export class TimelineResponseDto {
   @ApiPropertyOptional({
     type: String,
     nullable: true,
-    description: 'Opaque base64url cursor for the next page of activities, or null',
+    description:
+      'Opaque base64url cursor for the next page of activities, or null',
   })
   nextCursor!: string | null;
 }
