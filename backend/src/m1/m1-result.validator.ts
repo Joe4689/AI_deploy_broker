@@ -1,8 +1,10 @@
 import {
   M1_INTENTS,
+  M1_PERIODS,
   M1_SLOT_NAMES,
   M1AnalysisResult,
   M1Intent,
+  M1Period,
   M1Range,
   M1RejectedError,
   M1Slot,
@@ -11,6 +13,7 @@ import {
 
 const INTENT_SET = new Set<string>(M1_INTENTS);
 const SLOT_NAME_SET = new Set<string>(M1_SLOT_NAMES);
+const PERIOD_SET = new Set<unknown>(M1_PERIODS);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -48,7 +51,10 @@ function isValidSlotCleanValue(value: unknown): value is M1Slot['clean'] {
 }
 
 function rejectInvalid(detail: string): never {
-  throw new M1RejectedError('invalid_response', `Invalid M1 response: ${detail}`);
+  throw new M1RejectedError(
+    'invalid_response',
+    `Invalid M1 response: ${detail}`,
+  );
 }
 
 function validateSlot(rawSlot: unknown, index: number): M1Slot {
@@ -62,10 +68,16 @@ function validateSlot(rawSlot: unknown, index: number): M1Slot {
     rejectInvalid(`slots[${index}].raw must be a string`);
   }
   if (!('clean' in rawSlot) || !isValidSlotCleanValue(rawSlot.clean)) {
-    rejectInvalid(`slots[${index}].clean must be a scalar JSON value or a range`);
+    rejectInvalid(
+      `slots[${index}].clean must be a scalar JSON value or a range`,
+    );
   }
   if (rawSlot.unit !== null && typeof rawSlot.unit !== 'string') {
     rejectInvalid(`slots[${index}].unit must be a string or null`);
+  }
+  const period = rawSlot.period ?? null;
+  if (period !== null && !PERIOD_SET.has(period)) {
+    rejectInvalid(`slots[${index}].period is invalid`);
   }
   if (!isUnitProbability(rawSlot.confidence)) {
     rejectInvalid(`slots[${index}].confidence must be finite in [0, 1]`);
@@ -79,6 +91,7 @@ function validateSlot(rawSlot: unknown, index: number): M1Slot {
     raw: rawSlot.raw,
     clean: rawSlot.clean,
     unit: rawSlot.unit,
+    ...(period === null ? {} : { period: period as M1Period }),
     confidence: rawSlot.confidence,
     source: rawSlot.source,
   };

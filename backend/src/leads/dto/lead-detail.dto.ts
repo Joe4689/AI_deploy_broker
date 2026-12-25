@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { AssignedToUserDto } from './assigned-to-user.dto';
+import { ChatDetailDto } from './chat-detail.dto';
 import { LeadListItemDto } from './lead-list-item.dto';
 
 export class LeadDetailDto extends LeadListItemDto {
@@ -33,4 +34,11 @@ export class LeadDetailDto extends LeadListItemDto {
     description: 'Broker to whom lead is assigned',
   })
   assignedTo!: AssignedToUserDto | null;
+
+  @ApiPropertyOptional({
+    type: () => [ChatDetailDto],
+    description:
+      'What the client said in WhatsApp messages that were read. Only in GET /leads/:id',
+  })
+  chatDetails?: ChatDetailDto[];
 }

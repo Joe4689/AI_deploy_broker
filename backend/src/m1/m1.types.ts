@@ -63,6 +63,16 @@ export const M1_SLOT_NAMES = [
 
 export type M1SlotName = (typeof M1_SLOT_NAMES)[number];
 
+/** How often a "monthly_installment" is paid, when the client says it. */
+export const M1_PERIODS = [
+  'monthly',
+  'quarterly',
+  'semi_annual',
+  'yearly',
+] as const;
+
+export type M1Period = (typeof M1_PERIODS)[number];
+
 export interface M1ContextMessage {
   role: 'client' | 'broker';
   text: string;
@@ -89,6 +99,8 @@ export interface M1Slot {
   raw: string;
   clean: string | number | boolean | M1Range | null;
   unit: string | null;
+  // Missing in readings from before 2026-12-25, and in every other slot
+  period?: M1Period;
   confidence: number;
   source: string;
 }

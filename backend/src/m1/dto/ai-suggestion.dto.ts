@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AI_SUGGESTION_FIELDS } from '../m1.types';
-import type { AiSuggestionField } from '../m1.types';
+import { AI_SUGGESTION_FIELDS, M1_PERIODS } from '../m1.types';
+import type { AiSuggestionField, M1Period } from '../m1.types';
 
 export class AiSuggestionFieldDto {
   @ApiProperty({
@@ -37,13 +37,21 @@ export class AiSuggestionDetailDto {
     description: 'Unit for numeric values (e.g. EGP), or null',
   })
   unit!: string | null;
+
+  @ApiPropertyOptional({
+    enum: M1_PERIODS,
+    description: 'How often an installment is paid, when the client says it',
+  })
+  period?: M1Period;
 }
 
 export class AiSuggestionAnalysisDto {
   @ApiProperty({ description: 'Message analysis unique identifier (CUID)' })
   analysisId!: string;
 
-  @ApiProperty({ description: 'Analyzed inbound WhatsApp activity identifier (CUID)' })
+  @ApiProperty({
+    description: 'Analyzed inbound WhatsApp activity identifier (CUID)',
+  })
   activityId!: string;
 
   @ApiProperty({ description: 'Timestamp when the analysis was created' })
@@ -93,7 +101,8 @@ export class AiSuggestionAnalysisDto {
     type: String,
     format: 'date-time',
     nullable: true,
-    description: 'When the suggestions were applied or dismissed (null = still pending)',
+    description:
+      'When the suggestions were applied or dismissed (null = still pending)',
   })
   resolvedAt!: Date | null;
 

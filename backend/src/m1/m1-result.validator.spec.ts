@@ -112,6 +112,24 @@ describe('validateM1Result', () => {
     }
   });
 
+  it('keeps the period of an installment, and rejects an unknown one', () => {
+    const withPeriod = (period: unknown) => {
+      const sample = validContextMdSample();
+      Object.assign(sample.slots[0], { name: 'monthly_installment', period });
+      return sample;
+    };
+    expect(validateM1Result(withPeriod('quarterly')).slots[0].period).toBe(
+      'quarterly',
+    );
+    // M1 sends null when the client did not say
+    expect(validateM1Result(withPeriod(null)).slots[0]).not.toHaveProperty(
+      'period',
+    );
+    expect(() => validateM1Result(withPeriod('weekly'))).toThrow(
+      M1RejectedError,
+    );
+  });
+
   it('throws M1RejectedError with reason invalid_response', () => {
     try {
       validateM1Result(null);
