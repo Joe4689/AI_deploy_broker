@@ -4,6 +4,7 @@ import {
   M1_SLOT_NAMES,
   M1AnalysisResult,
   M1Intent,
+  M1PaidCall,
   M1Period,
   M1Range,
   M1RejectedError,
@@ -95,6 +96,28 @@ function validateSlot(rawSlot: unknown, index: number): M1Slot {
     confidence: rawSlot.confidence,
     source: rawSlot.source,
   };
+}
+
+/**
+ * The paid calls in an M1 answer, also in an error. An entry that makes no sense is left out: a
+ * wrong cost must never lose a reading.
+ */
+export function readPaidCalls(body: unknown): M1PaidCall[] {
+  if (!isPlainObject(body) || !Array.isArray(body.paid_calls)) {
+    return [];
+  }
+  return body.paid_calls.flatMap((call: unknown) => {
+    if (
+      !isPlainObject(call) ||
+      !isNonEmptyString(call.model) ||
+      call.model.length > 100
+    ) {
+      return [];
+    }
+    const cost = call.cost_usd;
+    const isCost = typeof cost === 'number' && cost >= 0 && cost < 1000;
+    return [{ model: call.model, costUsd: isCost ? cost : null }];
+  });
 }
 
 /**

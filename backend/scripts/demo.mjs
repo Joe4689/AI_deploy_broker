@@ -1,6 +1,7 @@
 // Local demo: boots a throwaway PostgreSQL (embedded-postgres, already a dev dependency),
 // applies the migrations, seeds the demo brokerages, and runs the built API with Swagger.
-// Nothing is installed system-wide and nothing persists: every run starts from a fresh seed.
+// Nothing is installed system-wide, and every run starts from a fresh seed. Only the cost of AI calls
+// is kept, in backend/.demo/ai-calls.json, since that money was really spent.
 //
 //   npm run demo                      -> http://localhost:3000/api/docs
 //   PORT=4000 npm run demo            -> another API port
@@ -11,6 +12,7 @@
 import { execSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -27,6 +29,8 @@ const m1Python =
     ? join(m1Dir, '.venv', 'Scripts', 'python.exe')
     : join(m1Dir, '.venv', 'bin', 'python');
 const m1EnvFile = join(m1Dir, '.env');
+const aiCallsFile = join(backendDir, '.demo', 'ai-calls.json');
+const AI_CALLS_SAVE_MS = 1_000;
 const apiPort = Number(process.env.PORT ?? 3000);
 
 const freePort = () =>
@@ -78,14 +82,50 @@ const db = new EmbeddedPostgres({
   onError: () => {},
 });
 
+let savedAiCalls = 0;
+const restoreAiCalls = async (pool) => {
+  if (!existsSync(aiCallsFile)) return;
+  const { rowCount } = await pool.query(
+    `INSERT INTO ai_calls SELECT * FROM json_populate_recordset(NULL::ai_calls, $1)`,
+    [await readFile(aiCallsFile, 'utf8')],
+  );
+  savedAiCalls = rowCount;
+};
+const saveAiCalls = async (pool) => {
+  const { rows } = await pool.query(
+    `SELECT COUNT(*)::int AS count, json_agg(c ORDER BY "calledAt")::text AS calls FROM ai_calls c`,
+  );
+  const [{ count, calls }] = rows;
+  if (count <= savedAiCalls) return;
+  await mkdir(dirname(aiCallsFile), { recursive: true });
+  // Written beside it first, so stopping halfway cannot damage the history
+  await writeFile(`${aiCallsFile}.tmp`, calls);
+  await rename(`${aiCallsFile}.tmp`, aiCallsFile);
+  savedAiCalls = count;
+};
+
 let api;
 let m1Proc;
+let ownerPool;
+let saveTimer;
+// Saved all the time and not at the end: Ctrl+C stops the database at once
+const keepSavingAiCalls = () => {
+  saveTimer = setTimeout(async () => {
+    try {
+      await saveAiCalls(ownerPool);
+    } catch (err) {
+      if (!shuttingDown) console.error('The AI costs could not be saved:', err.message);
+    }
+    if (!shuttingDown) keepSavingAiCalls();
+  }, AI_CALLS_SAVE_MS);
+};
 let shuttingDown = false;
 const shutdown = async (code = 0) => {
   if (shuttingDown) return;
   shuttingDown = true;
   if (api && api.exitCode === null) api.kill('SIGTERM');
   if (m1Proc && m1Proc.exitCode === null) m1Proc.kill('SIGTERM');
+  clearTimeout(saveTimer);
   try {
     await db.stop();
   } catch {
@@ -132,16 +172,20 @@ try {
   console.log('Applying migrations...');
   execSync('npx prisma migrate deploy', { cwd: backendDir, env, stdio: 'ignore' });
 
-  const owner = new pg.Pool({ connectionString: ownerUrl });
-  await owner.query(`
+  ownerPool = new pg.Pool({ connectionString: ownerUrl });
+  // The database stops while this pool is still open
+  ownerPool.on('error', () => {});
+  await ownerPool.query(`
     CREATE ROLE brokeriq_app_login WITH LOGIN PASSWORD '${appPassword}';
     GRANT brokeriq_app TO brokeriq_app_login;
   `);
-  await owner.end();
 
   console.log('Seeding demo data...');
   execSync('npx prisma db seed', { cwd: backendDir, env, stdio: 'ignore' });
   execSync('npx ts-node prisma/demo-chats.ts', { cwd: backendDir, env, stdio: 'ignore' });
+
+  await restoreAiCalls(ownerPool);
+  keepSavingAiCalls();
 
   let m1StatusLine =
     'AI suggestions: off (create ml/m1-fastapi/.venv to enable; see ml/m1-fastapi/README.md)';
@@ -214,7 +258,7 @@ BrokerIQ demo is starting on http://localhost:${apiPort}
   ${m1StatusLine}
 
 In Swagger: POST /api/v1/auth/login, copy accessToken, click "Authorize".
-Press Ctrl+C to stop; the temporary database is deleted.
+Press Ctrl+C to stop; the temporary database is deleted. The AI costs are kept.
 `);
 } catch (err) {
   console.error('Demo failed to start:', err instanceof Error ? err.message : err);

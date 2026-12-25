@@ -126,6 +126,13 @@ export interface M1AnalysisResult {
   trace_id: string;
 }
 
+/** One call M1 made to a hosted model. */
+export interface M1PaidCall {
+  model: string;
+  // null when the provider did not say, for example after a timeout
+  costUsd: number | null;
+}
+
 export interface AiAnalysisSummary {
   id: string;
   status: MessageAnalysisStatus;

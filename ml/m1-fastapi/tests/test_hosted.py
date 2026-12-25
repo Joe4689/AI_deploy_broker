@@ -4,7 +4,9 @@ import logging
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
+from app import main
 from app.gpt import CONFIRMED, UNCONFIRMED, GptSlotProvider
 from app.jev import QUESTIONS, JevIntentProvider
 from app.openrouter import OpenRouter
@@ -259,3 +261,57 @@ def test_only_an_installment_has_a_period():
     assert result.slots[0].period is None
     lists = json.loads(client.requests[0].content)["response_format"]["json_schema"]["schema"]["properties"]
     assert [name for name in SLOTS if "period" in lists[name]["items"]["required"]] == ["monthly_installment"]
+
+
+# --- costs ---
+
+
+def analyze(monkeypatch, jev, gpt):
+    """POST /v1/analyze with fake answers from both models."""
+    monkeypatch.setattr(main, "intent_provider", JevIntentProvider(fake(lambda _: jev)))
+    monkeypatch.setattr(main, "slot_provider", GptSlotProvider(fake(lambda _: gpt)))
+    return TestClient(main.app).post("/v1/analyze", json={"text": "بكام؟"})
+
+
+def costs(response):
+    return sorted((call["model"], call["cost_usd"]) for call in response.json()["paid_calls"])
+
+
+JEV_OK = httpx.Response(200, json=jev_answers(price_inquiry=0.9))
+GPT_OK = httpx.Response(200, json={**gpt_answer(), "usage": {"cost": 0.0002}})
+
+
+def test_the_cost_of_both_models_is_returned(monkeypatch):
+    response = analyze(monkeypatch, JEV_OK, GPT_OK)
+    assert response.status_code == 200
+    assert costs(response) == [("openai/gpt-6-luna", 0.0002), ("typesafe/jev-1.16", 0.00001)]
+
+
+def test_a_failure_still_returns_what_the_other_model_cost(monkeypatch):
+    response = analyze(monkeypatch, httpx.Response(503, json={}), GPT_OK)
+    assert (response.status_code, response.json()["detail"]) == (503, "provider_down")
+    assert costs(response) == [("openai/gpt-6-luna", 0.0002)]
+
+
+def test_an_answer_that_cannot_be_used_still_costs(monkeypatch):
+    broken = httpx.Response(200, json={**gpt_content("not JSON"), "usage": {"cost": 0.0002}})
+    response = analyze(monkeypatch, JEV_OK, broken)
+    assert response.json()["abstain_reason"] == "invalid_output"
+    assert len(costs(response)) == 2
+
+
+@pytest.mark.parametrize("usage", [None, {}, {"cost": None}, {"cost": "0.1"}, {"cost": -1}, {"cost": True}])
+def test_a_cost_that_is_not_reported_is_null(monkeypatch, usage):
+    response = analyze(monkeypatch, JEV_OK, httpx.Response(200, json={**gpt_answer(), "usage": usage}))
+    assert costs(response)[0] == ("openai/gpt-6-luna", None)
+
+
+def test_a_timeout_may_have_cost_something(monkeypatch):
+    def slow(_):
+        raise httpx.ReadTimeout("slow")
+
+    monkeypatch.setattr(main, "intent_provider", JevIntentProvider(fake(slow)))
+    monkeypatch.setattr(main, "slot_provider", GptSlotProvider(fake(lambda _: GPT_OK)))
+    response = TestClient(main.app).post("/v1/analyze", json={"text": "بكام؟"})
+    assert (response.status_code, response.json()["detail"]) == (504, "provider_timeout")
+    assert costs(response) == [("openai/gpt-6-luna", 0.0002), ("typesafe/jev-1.16", None)]

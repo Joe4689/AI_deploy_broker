@@ -83,7 +83,7 @@ psql -d "<DATABASE_ADMIN_URL>" -v app_password="<your_secure_app_password>" -f p
    ```bash
    npm run demo
    ```
-   Starts a temporary PostgreSQL, applies the migrations, seeds two demo brokerages and runs the API on port 3000 (`PORT` to change). It prints the seeded users' password (`DEMO_PASSWORD` to choose one) and the logins to use; Ctrl+C stops everything and deletes the database. Contract uploads answer 503 unless `STORAGE_*` is set.
+   Starts a temporary PostgreSQL, applies the migrations, seeds two demo brokerages and runs the API on port 3000 (`PORT` to change). It prints the seeded users' password (`DEMO_PASSWORD` to choose one) and the logins to use; Ctrl+C stops everything and deletes the database, except the cost of AI calls (`.demo/ai-calls.json`). Contract uploads answer 503 unless `STORAGE_*` is set.
 
 ## AI suggestions (M1)
 
@@ -96,6 +96,7 @@ BrokerIQ optionally connects to the M1 FastAPI service (`ml/m1-fastapi/`) to ext
   3. Review unresolved suggestions via `GET /api/v1/leads/:id/ai-suggestions` (assignee or their team leader). Abstained and failed analyses return `suggestions: []` with `needsReview: true`.
   4. Confirm selected fields via `POST /api/v1/leads/:id/ai-suggestions/:analysisId/apply` (assignee only) or mark reviewed/ignored via `POST /api/v1/leads/:id/ai-suggestions/:analysisId/dismiss`.
 - **Lead scores:** a run reads the caller's unread messages, then scores their open leads (a team leader's run covers the whole team). Scores appear as `scoring` on the lead endpoints. Each team leader can change their team's points with `PUT /api/v1/scoring-rules`. Rules, errors and data model: [docs/scoring/plan.md](../docs/scoring/plan.md).
+- **Costs:** each paid model call is saved in `ai_calls`, and `GET /api/v1/ai-costs?from=2026-12-01&to=2026-12-31` adds them up for a team leader. Decision: [docs/adr/0009](../docs/adr/0009-ai-cost-history.md).
 - **Demo:** `npm run demo` automatically starts M1 when `ml/m1-fastapi/.venv` exists (wiring `M1_URL` and a per-run `M1_API_TOKEN`); otherwise it runs the API with AI suggestions off.
 
 ## API & Documentation

@@ -12,3 +12,4 @@ Short records of decisions that are costly to reverse. To change one, add a new 
 | [6](0006-demo-data-and-privacy.md) | Only invented chats go to outside models | Accepted by the owner, 2026-12-25 |
 | [7](0007-editable-points.md) | Each team leader edits their team's points from the site | Accepted by the owner, 2026-12-25 |
 | [8](0008-six-new-slots.md) | Six new slots, with no points | Accepted by the owner, 2026-12-25 |
+| [9](0009-ai-cost-history.md) | A history of what the AI models cost, for team leaders | Proposed, 2026-12-25 |

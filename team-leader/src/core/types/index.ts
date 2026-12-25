@@ -250,6 +250,24 @@ export interface ScoringRules {
   savedBy: Localized | null;
 }
 
+/* ------------------------------------------------------------------ AI costs */
+
+export interface AiCost {
+  costUsd: number;
+  /** Calls to a paid model. */
+  calls: number;
+  /** Calls whose cost the provider did not report. They are not in costUsd. */
+  callsWithoutCost: number;
+}
+
+export interface AiCosts {
+  total: AiCost;
+  /** Highest cost first. `model` is the provider's id, such as "openai/gpt-6-luna". */
+  models: (AiCost & { model: string })[];
+  /** Oldest first, without days that had no call. `date` is "2026-12-25". */
+  days: (AiCost & { date: string })[];
+}
+
 /* ------------------------------------------------------------------ Messages */
 
 export type MessageDirection = 'in' | 'out';

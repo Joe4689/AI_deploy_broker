@@ -1,9 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { validateM1Result } from './m1-result.validator';
+import { readPaidCalls, validateM1Result } from './m1-result.validator';
 import {
   M1AnalysisResult,
   M1AnalyzeRequest,
+  M1PaidCall,
   M1RejectedError,
   M1TransportError,
   M1UnavailableError,
@@ -35,9 +36,11 @@ export class M1Client {
     return this.baseUrl !== undefined;
   }
 
+  /** Paid calls are reported before the answer is judged, since a failed one costs money too. */
   async analyze(
     req: M1AnalyzeRequest,
     requestId: string,
+    onPaidCalls: (calls: M1PaidCall[]) => Promise<void>,
   ): Promise<M1AnalysisResult> {
     if (!this.baseUrl) {
       throw new M1UnavailableError('m1_not_configured');
@@ -66,25 +69,30 @@ export class M1Client {
       throw new M1UnavailableError('m1_unreachable');
     }
 
-    if (!response.ok) {
-      throw await toM1Error(response);
-    }
-
     // Reading the body can still time out or drop
     let raw: string;
     try {
       raw = await response.text();
     } catch (error: unknown) {
+      if (!response.ok) {
+        throw toM1Error(response.status, undefined);
+      }
       if (isTimeoutError(error)) {
         throw new M1TransportError('timeout', 'M1 response timed out');
       }
       throw new M1UnavailableError('m1_unreachable');
     }
 
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
+    const parsed = parseJson(raw);
+    const paidCalls = readPaidCalls(parsed);
+    if (paidCalls.length > 0) {
+      await onPaidCalls(paidCalls);
+    }
+
+    if (!response.ok) {
+      throw toM1Error(response.status, parsed);
+    }
+    if (parsed === undefined) {
       throw new M1RejectedError('invalid_response', 'M1 returned invalid JSON');
     }
 
@@ -92,20 +100,24 @@ export class M1Client {
   }
 }
 
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The error codes of ml/m1-fastapi/CONTEXT.md. */
-async function toM1Error(response: Response): Promise<Error> {
-  const { status } = response;
+function toM1Error(status: number, body: unknown): Error {
   if (status === 503 || status === 429) {
-    const body: unknown = await response.json().catch(() => null);
-    const detail = (body as { detail?: unknown } | null)?.detail;
+    const detail = (body as { detail?: unknown } | null | undefined)?.detail;
     return new M1UnavailableError(
       typeof detail === 'string' && /^provider_[a-z_]{1,40}$/.test(detail)
         ? detail
         : 'm1_busy',
     );
   }
-  // Free the connection: the error body is not used
-  await response.body?.cancel().catch(() => undefined);
   if (status === 401 || status === 403) {
     return new M1UnavailableError('m1_token_rejected');
   }

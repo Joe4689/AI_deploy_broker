@@ -68,6 +68,7 @@ URL switches for mock demos (`VITE_API_MODE=mock`):
 | `/team/brokers/:id` | TL 04 Broker detail | 5 numbers against the team, the pattern Copilot found (add to 1:1 agenda), pipeline by stage, This week, next 1:1 with a checkable agenda; Leads, Chats and Coaching notes tabs |
 | `/team/coaching` | TL 05 Coaching review | Chats to review, the read-only chat with the leader's comments, coaching points, feedback (Keep doing / Work on, add to the 1:1, Save draft / Send) |
 | `/team/targets` | TL 06 Targets | Steppers per broker, Team target / Split adds up / Projected finish cards, totals; saving a split that does not add up to 48 is refused with a toast |
+| `/team/costs` | — | What Jev and GPT cost today, in the last 7 or 30 days or between two dates: total, per day or month, per model |
 | everywhere | TL 07 States | Loading skeletons, empty, error, permission, offline, toasts |
 
 Business rules live in `src/core/logic/team.ts` and `src/core/api/team.ts`:

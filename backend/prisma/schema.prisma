@@ -173,6 +173,7 @@ model Brokerage {
   messageAnalyses MessageAnalysis[]
   scoringRuns ScoringRun[]
   leadScores LeadScore[]
+  aiCalls      AiCall[]
   scoringRules ScoringRules[]
   teamTargets TeamTarget[]
   brokerTargets BrokerTarget[]
@@ -811,6 +812,20 @@ model ScoringRules {
 
   @@unique([teamId, version])
   @@map("scoring_rules")
+}
+
+// One paid call to a hosted AI model. Rows are only ever added, and hold no client data
+model AiCall {
+  id          String    @id @default(cuid())
+  brokerageId String
+  brokerage   Brokerage @relation(fields: [brokerageId], references: [id])
+  model       String
+  // Null when the provider did not say what it charged
+  costUsd     Decimal?  @db.Decimal(14, 10)
+  calledAt    DateTime  @default(now())
+
+  @@index([brokerageId, calledAt])
+  @@map("ai_calls")
 }
 
 model TeamTarget {

@@ -29,6 +29,7 @@ export const keys = {
   notifications: 'leads:notifications',
   scoringLatest: 'scoring:latest',
   scoringRules: 'scoring:rules',
+  costs: (from: string, to: string) => `costs:${from}:${to}`,
   draft: (id: string) => `copilot:draft:${id}`,
   // Team leader screens. Every team write invalidates the 'team' prefix.
   teamSummary: 'team:summary',
@@ -60,6 +61,9 @@ export const useToday = () => useResource(keys.today, api.metrics.today);
 export const usePerformance = () => useResource(keys.performance, api.metrics.performance);
 export const useLatestScoringRun = () => useResource(keys.scoringLatest, api.scoring.latest);
 export const useScoringRules = () => useResource(keys.scoringRules, api.scoring.rules);
+/** `period` is null while the chosen dates make no sense. */
+export const useAiCosts = (period: { from: string; to: string } | null) =>
+  useResource(period && keys.costs(period.from, period.to), () => api.costs.get(period?.from ?? '', period?.to ?? ''));
 export const useTemplates = () => useResource(keys.templates, api.messages.templates);
 export const useWhatsApp = () => useResource(keys.whatsapp, api.settings.whatsapp);
 export const useNotifications = () => useResource(keys.notifications, api.leads.notifications);

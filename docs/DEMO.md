@@ -51,7 +51,7 @@ AI suggestions: on (M1 at http://127.0.0.1:<port>, read by jev-1.16+q2 and gpt-6
 ```
 
 `DEMO_PASSWORD=YourChoice npm run demo` picks the password. Ctrl+C stops everything and deletes
-the temporary database.
+the temporary database. Only the cost of AI calls is kept, in `backend/.demo/ai-calls.json`.
 
 Terminal 2, the web app:
 
@@ -88,6 +88,8 @@ Open http://localhost:5173 and sign in with a seeded user and the printed passwo
    **Score leads** in **Team leads**: the scores change, and messages that were already read are not read again.
    **Use the thesis points** brings the original points back. Brokers can see the points of their team but not
    change them.
+   **AI costs**, below it, shows what Jev and GPT cost today, in the last 7 or 30 days or between two dates. It stays
+   empty with the word list, which is free.
 7. **Rules on the server.** Apply a budget lower than the lead's minimum → the API refuses (400);
    apply twice → 409. A broker never sees the **My team** area.
 8. **Web app as the team leader** (`leader.cairo@brokeriq.com`). Team today, Team leads (tabs with
