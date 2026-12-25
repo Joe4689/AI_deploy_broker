@@ -62,7 +62,7 @@ def test_jev_request():
     assert request.headers["authorization"] == "Bearer test-key"
     assert body["model"] == "typesafe/jev-1.16"
     assert body["state"] == {"previous_messages": CONTEXT, "current_message": "بكام؟"}
-    assert body["provider"]["data_collection"] == "deny"
+    assert body["provider"] == {"data_collection": "deny", "zdr": True}
     assert len(body["questions"]) == 23
     # Questions are constants: client text only travels as data
     assert "عندي فيلا" not in json.dumps(body["questions"], ensure_ascii=False)
@@ -74,7 +74,7 @@ def test_gpt_request():
     body = json.loads(request.content)
     assert str(request.url) == "https://openrouter.ai/api/v1/chat/completions"
     assert body["model"] == "openai/gpt-6-luna"
-    assert body["provider"] == {"data_collection": "deny", "require_parameters": True}
+    assert body["provider"] == {"data_collection": "deny", "zdr": True, "require_parameters": True}
     assert body["response_format"]["json_schema"]["strict"] is True
     system, user = body["messages"]
     assert "عندي فيلا" not in system["content"]

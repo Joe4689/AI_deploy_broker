@@ -13,7 +13,7 @@ from .providers import InvalidOutput, ProviderTimeout, ProviderUnavailable
 BASE_URL = "https://openrouter.ai/api/v1"
 TIMEOUT_SECONDS = 12.0
 # Only providers that do not keep or train on the text
-PRIVACY = {"data_collection": "deny"}
+PRIVACY = {"data_collection": "deny", "zdr": True}
 
 _CODES = {401: "provider_key_rejected", 402: "provider_out_of_credit", 403: "provider_key_rejected", 429: "provider_busy"}
 _TIMEOUTS = {408, 504, 524}
