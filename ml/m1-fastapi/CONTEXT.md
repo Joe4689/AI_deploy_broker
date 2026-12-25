@@ -51,8 +51,21 @@ and decides what to do with it. How to run it is in the [README](README.md).
 | `no_intent_above_threshold` | Nothing was clear enough |
 | `constraint_violation` | The details contradict each other, such as a down payment above the price. See `warnings` |
 | `arabizi` | Arabic in Latin letters (*3ayez*). No provider was called |
+| `invalid_output` | The model's answer could not be used, or it refused the message |
 
 When `abstained` is true, a person reviews the message and nothing from it reaches the lead.
+
+| Error | `detail` | Meaning |
+|---|---|---|
+| 401 | `invalid_internal_token` | Wrong or missing `X-Internal-Token` |
+| 503 | `provider_down`, `provider_busy`, `provider_unreachable` | Try later |
+| 503 | `provider_out_of_credit`, `provider_key_rejected`, `provider_rejected_request` | Someone must fix the key or the settings |
+| 504 | `provider_timeout` | This message got no answer in time |
+
+After a 503 or 504 the message was not read. The caller keeps it and tries again.
+
+A hosted slot's `confidence` says which checks it passed. It is not a probability: 0.90 means a rule gives the
+same value, and 0.70 means the words are in the message but no rule can confirm the value.
 
 ## Intents and slots
 
@@ -69,14 +82,14 @@ The lists are in [`app/schemas.py`](app/schemas.py), and the backend keeps the s
 
 ## Adding a provider
 
-Implement `IntentProvider` or `SlotProvider` from [`app/providers.py`](app/providers.py) and add it to the
-list of settings there. An intent provider returns a score from 0 to 1 for each intent and brings its own
+Implement `IntentProvider` or `SlotProvider` from [`app/providers.py`](app/providers.py) and add it to
+[`app/settings.py`](app/settings.py). An intent provider returns a score from 0 to 1 for each intent and brings its own
 thresholds, so nothing else changes.
 
 ## Rules
 
 - No silent fallback: a failed provider is an error, never another provider's answer.
 - Never write message text to logs.
-- Names in `redact_terms` are the only names removed. A third person's name in a chat is not caught, so real
-  chats need a stronger step before any hosted model reads them
-  ([decision 6](../../docs/adr/0006-demo-data-and-privacy.md)).
+- Names in `redact_terms` are the only names removed, and only as they are spelled there: "Ahmed" does not
+  remove "أحمد". A third person's name is not caught either. Real chats need a stronger step before any hosted model reads
+  them ([decision 6](../../docs/adr/0006-demo-data-and-privacy.md)).

@@ -83,7 +83,7 @@ Open http://localhost:5173 and sign in with a seeded user and the printed passwo
 
 ## What is not connected yet (shown honestly in the UI)
 
-- Lead score / hot-warm-cold (M2) — scores show "—".
+- Lead score / hot-warm-cold (M2) — scores show "—". See the [plan](scoring/plan.md).
 - Copilot answers and drafted replies — "Copilot is not connected yet".
 - Sending real WhatsApp messages (Twilio) — messages are logged on the lead, not sent.
 

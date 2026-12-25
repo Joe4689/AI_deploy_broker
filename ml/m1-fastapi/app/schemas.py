@@ -15,6 +15,7 @@ INTENTS = [
     "wrong_number_or_invalid",
     "sell_or_trade_in", "listing_forward", "other",
 ]
+REJECTIONS = frozenset(INTENTS[INTENTS.index("price_objection") : INTENTS.index("sell_or_trade_in")])
 SLOTS = [
     "location", "project", "property_type", "total_price", "down_payment",
     "monthly_installment", "bedrooms", "area_m2", "currency", "finishing",

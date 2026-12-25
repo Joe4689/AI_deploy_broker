@@ -265,6 +265,20 @@ describe('mapSuggestions', () => {
     ]);
   });
 
+  it.each([
+    ['standalone_villa', PropertyType.VILLA],
+    ['twin_house', PropertyType.TWIN_HOUSE],
+    ['penthouse', PropertyType.PENTHOUSE],
+    ['chalet', PropertyType.CHALET],
+    ['office', PropertyType.OFFICE],
+    ['retail', PropertyType.RETAIL],
+  ])('maps property type %s', (clean, value) => {
+    const slots = [makeSlot({ name: 'property_type', clean })];
+    expect(mapSuggestions(slots, emptyLead).suggestions).toEqual([
+      { field: 'propertyType', value, label: 'property type' },
+    ]);
+  });
+
   it('produces no propertyType suggestion for studio', () => {
     const slots: M1Slot[] = [
       makeSlot({ name: 'property_type', clean: 'studio', confidence: 0.95 }),

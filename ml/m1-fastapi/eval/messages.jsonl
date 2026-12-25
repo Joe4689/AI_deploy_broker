@@ -1,0 +1,245 @@
+{"text": "عايز شقة 3 غرف في التجمع بحدود 4 مليون", "intents": ["property_search"], "slots": [["bedrooms", "3"], ["property_type", "apartment"], ["location", "loc_tagamoa"], ["total_price", "4000000"]]}
+{"text": "بدور على فيلا مستقلة في زايد مساحة 300 متر", "intents": ["property_search"], "slots": [["property_type", "standalone_villa"], ["location", "loc_sheikh_zayed"], ["area_m2", "300"]]}
+{"text": "Looking for a 2 bedroom apartment in New Cairo, budget around 3.5 million", "intents": ["property_search"], "slots": [["bedrooms", "2"], ["property_type", "apartment"], ["location", "loc_new_cairo"], ["total_price", "3500000"]]}
+{"text": "محتاج مكتب إداري 80 متر في العاصمة الإدارية", "intents": ["property_search"], "slots": [["property_type", "office"], ["area_m2", "80"], ["location", "*"]]}
+{"text": "لو عندك شاليه في الساحل أوضتين يبقى تمام", "intents": ["property_search"], "slots": [["property_type", "chalet"], ["location", "*"], ["bedrooms", "2"]]}
+{"text": "We need a townhouse or a twin house, fully finished", "intents": ["property_search"], "slots": [["property_type", "townhouse"], ["property_type", "twin_house"], ["finishing", "fully_finished"]]}
+{"text": "نفسي في دوبلكس بجنينة ميزانيتي من 6 لـ 8 مليون", "intents": ["property_search"], "slots": [["property_type", "duplex"], ["total_price", "6000000-8000000"]]}
+{"text": "مش عايز شقة، عايز تاون هاوس في مدينتي", "intents": ["property_search"], "slots": [["property_type", "townhouse"], ["project", "Madinaty"]]}
+{"text": "I'm after a furnished studio, 60 sqm max", "intents": ["property_search"], "slots": [["finishing", "furnished"], ["property_type", "studio"], ["area_m2", "60"]]}
+{"text": "عايزين محل على شارع رئيسي في أكتوبر", "intents": ["property_search"], "slots": [["property_type", "retail"], ["location", "*"]]}
+{"text": "بكام الوحدة دي؟", "intents": ["price_inquiry"]}
+{"text": "السعر الإجمالي كام؟", "intents": ["price_inquiry"]}
+{"text": "What's the total price?", "intents": ["price_inquiry"]}
+{"text": "المقدم المطلوب كام بالظبط؟", "intents": ["price_inquiry"]}
+{"text": "How much is the monthly installment?", "intents": ["price_inquiry"]}
+{"text": "سعر المتر عامل كام دلوقتي؟", "intents": ["price_inquiry"]}
+{"text": "الإيجار في الشهر كام؟", "intents": ["price_inquiry"]}
+{"text": "ممكن أعرف سعر الـ duplex؟", "intents": ["price_inquiry"], "slots": [["property_type", "duplex"]]}
+{"text": "How much for the 3 bedroom one?", "intents": ["price_inquiry"], "slots": [["bedrooms", "3"]]}
+{"text": "الدفعة الأولى قيمتها قد إيه؟", "intents": ["price_inquiry"]}
+{"text": "لسه الوحدة دي متاحة؟", "intents": ["availability"]}
+{"text": "Is the ground floor unit still available?", "intents": ["availability"]}
+{"text": "العرض ده لسه شغال ولا خلص؟", "intents": ["availability"]}
+{"text": "فاضل وحدات في المرحلة التالتة؟", "intents": ["availability"]}
+{"text": "اتباعت ولا لسه؟", "intents": ["availability"]}
+{"text": "Do you still have any units left in Hyde Park?", "intents": ["availability"], "slots": [["project", "Hyde Park"]]}
+{"text": "الشقة اللي بعتها امبارح موجودة لسه؟", "intents": ["availability"], "slots": [["property_type", "apartment"]]}
+{"text": "Is this one sold already?", "intents": ["availability"]}
+{"text": "هو المشروع لسه فيه وحدات تسليم فوري؟", "intents": ["availability"], "slots": [["delivery_date", "immediate"]]}
+{"text": "الـ penthouse لسه available؟", "intents": ["availability"], "slots": [["property_type", "penthouse"]]}
+{"text": "في الدور الأرضي ولا المتكرر؟", "intents": ["unit_details_inquiry"]}
+{"text": "الوحدة دي مساحتها كام وفيها كام أوضة؟", "intents": ["unit_details_inquiry"]}
+{"text": "Can you send me photos and the floor plan?", "intents": ["unit_details_inquiry"]}
+{"text": "هي متشطبة ولا على الطوب؟", "intents": ["unit_details_inquiry"]}
+{"text": "الاستلام إمتى؟", "intents": ["unit_details_inquiry"]}
+{"text": "Does it have a garden or a roof?", "intents": ["unit_details_inquiry"]}
+{"text": "الـ view على إيه؟", "intents": ["unit_details_inquiry"]}
+{"text": "ابعتلي صور للوحدة من جوه لو سمحت", "intents": ["unit_details_inquiry"]}
+{"text": "Which floor is it on, and is there an elevator?", "intents": ["unit_details_inquiry"]}
+{"text": "فيها كام حمام؟", "intents": ["unit_details_inquiry"]}
+{"text": "المشروع ده فين بالظبط؟", "intents": ["location_question"]}
+{"text": "Where exactly is the compound?", "intents": ["location_question"]}
+{"text": "قريب من الجامعة الأمريكية؟", "intents": ["location_question"]}
+{"text": "بعيد عن المحور قد إيه؟", "intents": ["location_question"]}
+{"text": "ممكن اللوكيشن؟", "intents": ["location_question"]}
+{"text": "How far is it from the airport?", "intents": ["location_question"]}
+{"text": "إيه الخدمات اللي جنبه؟ مدارس ومستشفيات؟", "intents": ["location_question"]}
+{"text": "Is it close to the ring road?", "intents": ["location_question"]}
+{"text": "هو في التجمع الأول ولا الخامس؟", "intents": ["location_question"]}
+{"text": "ابعتلي المكان على الخريطة", "intents": ["location_question"]}
+{"text": "بتقبلوا تقسيط ولا كاش بس؟", "intents": ["financing"], "slots": [["payment_type", "installments"], ["payment_type", "cash"]]}
+{"text": "التقسيط على كام سنة؟", "intents": ["financing"], "slots": [["payment_type", "installments"]]}
+{"text": "Do you accept mortgage finance?", "intents": ["financing"], "slots": [["payment_type", "mortgage"]]}
+{"text": "What are the payment plans?", "intents": ["financing"]}
+{"text": "لو كاش في فرق؟", "intents": ["financing"], "slots": [["payment_type", "cash"]]}
+{"text": "ممكن أدفع مقدم 10% والباقي على 8 سنين؟", "intents": ["financing"], "slots": [["down_payment", "10%"]]}
+{"text": "Can I pay over 7 years?", "intents": ["financing"]}
+{"text": "نظام السداد إيه عندكم؟", "intents": ["financing"]}
+{"text": "في تمويل عقاري على الوحدة دي؟", "intents": ["financing"], "slots": [["payment_type", "mortgage"]]}
+{"text": "هل الأقساط شهرية ولا ربع سنوية؟", "intents": ["financing"]}
+{"text": "من الآخر، هتوصلني لكام؟", "intents": ["negotiation"]}
+{"text": "في خصم لو دفعت كاش؟", "intents": ["negotiation"], "slots": [["payment_type", "cash"]]}
+{"text": "Can you do better on the price?", "intents": ["negotiation"]}
+{"text": "أنا معايا 3 مليون بس، ينفع؟", "intents": ["negotiation"], "slots": [["total_price", "3000000"]]}
+{"text": "Would the owner take 4.2 million?", "intents": ["negotiation"], "slots": [["total_price", "4200000"]]}
+{"text": "ممكن تنزلنا شوية في السعر؟", "intents": ["negotiation"]}
+{"text": "هاخدها لو عملتوها 5 مليون", "intents": ["negotiation"], "slots": [["total_price", "5000000"]]}
+{"text": "Any discount on the down payment?", "intents": ["negotiation"]}
+{"text": "كلم المالك يخفض لنا حاجة", "intents": ["negotiation"]}
+{"text": "What's your best final offer?", "intents": ["negotiation"]}
+{"text": "الشركة بتلتزم بمواعيد التسليم؟", "intents": ["developer_or_roi_inquiry"]}
+{"text": "Is the developer trustworthy?", "intents": ["developer_or_roi_inquiry"]}
+{"text": "العائد الاستثماري السنوي كام في المية؟", "intents": ["developer_or_roi_inquiry"]}
+{"text": "الشركة دي عملت مشاريع قبل كده؟", "intents": ["developer_or_roi_inquiry"]}
+{"text": "What rental yield can I expect?", "intents": ["developer_or_roi_inquiry"]}
+{"text": "الإنشاءات وصلت لفين في المشروع؟", "intents": ["developer_or_roi_inquiry"]}
+{"text": "مين اللي هيدير الكومباوند بعد التسليم؟", "intents": ["developer_or_roi_inquiry"]}
+{"text": "Is it a good investment for resale later?", "intents": ["developer_or_roi_inquiry"]}
+{"text": "سوديك سمعتها كويسة في الالتزام؟", "intents": ["developer_or_roi_inquiry"], "slots": [["project", "SODIC"]]}
+{"text": "How is the construction progress so far?", "intents": ["developer_or_roi_inquiry"]}
+{"text": "نفسي أتفرج عليها قبل ما أقرر", "intents": ["viewing_request"]}
+{"text": "Can we visit the site on Saturday?", "intents": ["viewing_request"], "slots": [["meeting_datetime", "2026-12-26"]]}
+{"text": "عايز أشوف الشقة على الطبيعة", "intents": ["viewing_request"], "slots": [["property_type", "apartment"]]}
+{"text": "أقدر أجي أتفرج بكرة الساعة 5؟", "intents": ["viewing_request"], "slots": [["meeting_datetime", "2026-12-26T17:00"]]}
+{"text": "I'd like to see it in person this week", "intents": ["viewing_request"]}
+{"text": "خلي المعاينة يوم الأحد بدل السبت", "intents": ["viewing_request"], "slots": [["meeting_datetime", "2026-12-27"]]}
+{"text": "نحدد ميعاد نزور الموقع؟", "intents": ["viewing_request"]}
+{"text": "When can I come and see the unit?", "intents": ["viewing_request"]}
+{"text": "هنيجي نشوف الفيلا أنا والعيلة", "intents": ["viewing_request"], "slots": [["property_type", "villa"]]}
+{"text": "Let's move the visit to 3 pm tomorrow", "intents": ["viewing_request"], "slots": [["meeting_datetime", "2026-12-26T15:00"]]}
+{"text": "كلمني الساعة 6 النهاردة", "intents": ["call_or_meeting_request"], "slots": [["meeting_datetime", "2026-12-25T18:00"]]}
+{"text": "Please call me when you are free", "intents": ["call_or_meeting_request"]}
+{"text": "ينفع نتقابل في المكتب عندكم؟", "intents": ["call_or_meeting_request"]}
+{"text": "Can we do a Zoom call tomorrow at 11am?", "intents": ["call_or_meeting_request"], "slots": [["meeting_datetime", "2026-12-26T11:00"]]}
+{"text": "رن عليا بالليل أفضل", "intents": ["call_or_meeting_request"]}
+{"text": "خلينا نأجل المكالمة ليوم الاتنين الساعة 2", "intents": ["call_or_meeting_request"], "slots": [["meeting_datetime", "2026-12-28T14:00"]]}
+{"text": "I'd rather talk on the phone", "intents": ["call_or_meeting_request"]}
+{"text": "عايز أقعد مع حد من المبيعات", "intents": ["call_or_meeting_request"]}
+{"text": "ممكن مكالمة فيديو تشرحلي؟", "intents": ["call_or_meeting_request"]}
+{"text": "Give me a ring after 4 today", "intents": ["call_or_meeting_request"], "slots": [["meeting_datetime", "2026-12-25T16:00"]]}
+{"text": "أنا هاخدها، ابدأ في إجراءات الحجز", "intents": ["buying_readiness"]}
+{"text": "How do I pay the reservation fee?", "intents": ["buying_readiness"]}
+{"text": "تمام اتفقنا، نمضي العقد إمتى؟", "intents": ["buying_readiness"]}
+{"text": "I'll take it, send me the contract", "intents": ["buying_readiness"]}
+{"text": "هدفع الـ EOI النهاردة", "intents": ["buying_readiness"]}
+{"text": "موافق على الوحدة، إيه المطلوب للحجز؟", "intents": ["buying_readiness"]}
+{"text": "We're ready to submit an offer", "intents": ["buying_readiness"]}
+{"text": "خلاص احجزلي الشقة باسمي", "intents": ["buying_readiness"], "slots": [["property_type", "apartment"]]}
+{"text": "جاهز أحول العربون دلوقتي", "intents": ["buying_readiness"]}
+{"text": "Let's go ahead and reserve unit B12", "intents": ["buying_readiness"]}
+{"text": "فين الصور اللي قلت هتبعتها؟", "intents": ["follow_up"]}
+{"text": "Any update on what I asked you yesterday?", "intents": ["follow_up"]}
+{"text": "لسه مستني عرض السعر منك", "intents": ["follow_up"]}
+{"text": "You said you would send the brochure", "intents": ["follow_up"]}
+{"text": "وصلت لحاجة مع المالك؟", "intents": ["follow_up"]}
+{"text": "سألتك عن الاستلام وما ردتش", "intents": ["follow_up"]}
+{"text": "Did you check with the developer yet?", "intents": ["follow_up"]}
+{"text": "حضرتك وعدتني تبعت التفاصيل من يومين", "intents": ["follow_up"]}
+{"text": "Still waiting for the payment plan", "intents": ["follow_up"]}
+{"text": "في جديد في الموضوع اللي كلمتك فيه؟", "intents": ["follow_up"]}
+{"text": "ده رقم مبالغ فيه جدا", "intents": ["price_objection"]}
+{"text": "That's way over my budget", "intents": ["price_objection"]}
+{"text": "السعر ده كتير على المنطقة دي", "intents": ["price_objection"]}
+{"text": "Too expensive for what it is", "intents": ["price_objection"]}
+{"text": "مقدرش على الرقم ده خالص", "intents": ["price_objection"]}
+{"text": "الأسعار بقت نار والله", "intents": ["price_objection"]}
+{"text": "The price is much higher than I expected", "intents": ["price_objection"]}
+{"text": "المقدم كبير عليا", "intents": ["price_objection"]}
+{"text": "القسط ده فوق طاقتي", "intents": ["price_objection"]}
+{"text": "I can't afford that", "intents": ["price_objection"]}
+{"text": "مش حابين نسكن في المنطقة دي", "intents": ["product_or_location_mismatch"]}
+{"text": "It's too small for my family", "intents": ["product_or_location_mismatch"]}
+{"text": "مش عاجبني التصميم خالص", "intents": ["product_or_location_mismatch"]}
+{"text": "The compound is too far from my work", "intents": ["product_or_location_mismatch"]}
+{"text": "الدور الأرضي ما ينفعنيش", "intents": ["product_or_location_mismatch"]}
+{"text": "مش بحب المشروع ده، شوفلي غيره", "intents": ["product_or_location_mismatch"]}
+{"text": "I don't like the layout", "intents": ["product_or_location_mismatch"]}
+{"text": "المساحة صغيرة على اللي محتاجه", "intents": ["product_or_location_mismatch"]}
+{"text": "Not this area, please", "intents": ["product_or_location_mismatch"]}
+{"text": "الوحدة بتطل على الشارع وده مش هينفع", "intents": ["product_or_location_mismatch"]}
+{"text": "المدام لازم تشوفها الأول وتقول رأيها", "intents": ["decision_maker_blocker"]}
+{"text": "I need to ask my husband first", "intents": ["decision_maker_blocker"]}
+{"text": "لازم آخد رأي والدي", "intents": ["decision_maker_blocker"]}
+{"text": "My business partner has to approve it", "intents": ["decision_maker_blocker"]}
+{"text": "هعرضها على إخواتي ونقرر سوا", "intents": ["decision_maker_blocker"]}
+{"text": "Let me discuss it with my family", "intents": ["decision_maker_blocker"]}
+{"text": "القرار مش في إيدي لوحدي، شريكي لازم يشوف", "intents": ["decision_maker_blocker"]}
+{"text": "جوزي مسافر ولازم يوافق الأول", "intents": ["decision_maker_blocker"]}
+{"text": "I'll check with my father and get back to you", "intents": ["decision_maker_blocker"]}
+{"text": "هاسأل المحامي بتاعي قبل أي حاجة", "intents": ["decision_maker_blocker"]}
+{"text": "معلش مش هاجي أشوف الوحدة النهاردة", "intents": ["meeting_cancellation"]}
+{"text": "I have to cancel our meeting", "intents": ["meeting_cancellation"]}
+{"text": "الغي ميعاد بكرة معلش", "intents": ["meeting_cancellation"]}
+{"text": "Sorry, I can't make it to the viewing", "intents": ["meeting_cancellation"]}
+{"text": "حصل ظرف ومش هنيجي النهاردة", "intents": ["meeting_cancellation"]}
+{"text": "Something came up, I won't be there today", "intents": ["meeting_cancellation"]}
+{"text": "اعتذر عن المكالمة، مش فاضي", "intents": ["meeting_cancellation"]}
+{"text": "Please cancel tomorrow's visit", "intents": ["meeting_cancellation"]}
+{"text": "مش هلحق الميعاد، متستنونيش", "intents": ["meeting_cancellation"]}
+{"text": "مضطر ألغي الزيارة", "intents": ["meeting_cancellation"]}
+{"text": "نتكلم في الشراء بعد الصيف", "intents": ["timeline_postponement"]}
+{"text": "I'm planning to buy next year", "intents": ["timeline_postponement"]}
+{"text": "مش دلوقتي، لما أرجع من السفر في الصيف", "intents": ["timeline_postponement"]}
+{"text": "Let's revisit this in six months", "intents": ["timeline_postponement"]}
+{"text": "هشتري لما أبيع شقتي الأول", "intents": ["timeline_postponement"]}
+{"text": "مستني أول السنة الجديدة عشان السيولة", "intents": ["timeline_postponement"]}
+{"text": "Not before March", "intents": ["timeline_postponement"]}
+{"text": "الموضوع متأجل لبعد رمضان", "intents": ["timeline_postponement"]}
+{"text": "We'll start looking seriously after the summer", "intents": ["timeline_postponement"]}
+{"text": "كمان سنتين كده هفكر أشتري", "intents": ["timeline_postponement"]}
+{"text": "هشوف الدنيا كده وأبلغك", "intents": ["passive_brush_off"]}
+{"text": "I'll think about it", "intents": ["passive_brush_off"]}
+{"text": "ماشي هبقى أشوف", "intents": ["passive_brush_off"]}
+{"text": "I'll get back to you", "intents": ["passive_brush_off"]}
+{"text": "سيبني أفكر شوية", "intents": ["passive_brush_off"]}
+{"text": "Maybe later, I'll let you know", "intents": ["passive_brush_off"]}
+{"text": "ربنا يسهل", "intents": ["passive_brush_off"]}
+{"text": "لو احتجت حاجة هكلمك", "intents": ["passive_brush_off"]}
+{"text": "Let me sleep on it", "intents": ["passive_brush_off"]}
+{"text": "خير إن شاء الله هنشوف", "intents": ["passive_brush_off"]}
+{"text": "مضينا عقد مع شركة تانية", "intents": ["not_interested"]}
+{"text": "I'm no longer interested, thanks", "intents": ["not_interested"]}
+{"text": "صرفت نظر عن الموضوع", "intents": ["not_interested"]}
+{"text": "We already bought somewhere else", "intents": ["not_interested"]}
+{"text": "مش مهتم شكرا", "intents": ["not_interested"]}
+{"text": "مبقتش بدور على حاجة", "intents": ["not_interested"]}
+{"text": "I decided not to buy at all", "intents": ["not_interested"]}
+{"text": "لقيت شقة مع حد تاني وخلصنا", "intents": ["not_interested"]}
+{"text": "Not looking anymore", "intents": ["not_interested"]}
+{"text": "لا شكرا مش عايز", "intents": ["not_interested"]}
+{"text": "بطل تبعتلي لو سمحت", "intents": ["opt_out_or_complaint"]}
+{"text": "Stop messaging me", "intents": ["opt_out_or_complaint"]}
+{"text": "كفاية رسايل بقى، دي إزعاج", "intents": ["opt_out_or_complaint"]}
+{"text": "Remove my number from your list", "intents": ["opt_out_or_complaint"]}
+{"text": "أنتم نصابين وهشتكيكم", "intents": ["opt_out_or_complaint"]}
+{"text": "Your service is terrible and nobody answers", "intents": ["opt_out_or_complaint"]}
+{"text": "امسح رقمي من عندك", "intents": ["opt_out_or_complaint"]}
+{"text": "لو كلمتني تاني هعملك بلوك", "intents": ["opt_out_or_complaint"]}
+{"text": "This is spam, don't contact me again", "intents": ["opt_out_or_complaint"]}
+{"text": "أسلوبك مش محترم في الكلام", "intents": ["opt_out_or_complaint"]}
+{"text": "النمرة دي مش بتاعت حد بيشتري", "intents": ["wrong_number_or_invalid"]}
+{"text": "You have the wrong person", "intents": ["wrong_number_or_invalid"]}
+{"text": "أنا مسألتش عن عقارات أصلا", "intents": ["wrong_number_or_invalid"]}
+{"text": "Wrong number, sorry", "intents": ["wrong_number_or_invalid"]}
+{"text": "مين حضرتك؟ أنا مش صاحب الرقم ده", "intents": ["wrong_number_or_invalid"]}
+{"text": "I never asked about any property", "intents": ["wrong_number_or_invalid"]}
+{"text": "ده مش رقم اللي بتدور عليه", "intents": ["wrong_number_or_invalid"]}
+{"text": "حضرتك غلطان، أنا معرفكش", "intents": ["wrong_number_or_invalid"]}
+{"text": "I think you texted someone else's phone", "intents": ["wrong_number_or_invalid"]}
+{"text": "معملتش أي استفسار عندكم", "intents": ["wrong_number_or_invalid"]}
+{"text": "معايا شقة ومحتاج أسوقها", "intents": ["sell_or_trade_in"], "slots": [["property_type", "apartment"]]}
+{"text": "Can you market my villa for me?", "intents": ["sell_or_trade_in"], "slots": [["property_type", "villa"]]}
+{"text": "عايز أعرض وحدتي للبيع معاكم", "intents": ["sell_or_trade_in"]}
+{"text": "I want to sell my unit in Mountain View", "intents": ["sell_or_trade_in"], "slots": [["project", "Mountain View"]]}
+{"text": "بتاخدوا وحدات للإيجار؟ عندي مكتب فاضي", "intents": ["sell_or_trade_in"], "slots": [["property_type", "office"]]}
+{"text": "ينفع أبدل شقتي بحاجة أكبر؟", "intents": ["sell_or_trade_in"], "slots": [["property_type", "apartment"]]}
+{"text": "I own a chalet and I'm looking for a buyer", "intents": ["sell_or_trade_in"], "slots": [["property_type", "chalet"]]}
+{"text": "تقدر تجيبلي مشتري لفيلتي؟", "intents": ["sell_or_trade_in"], "slots": [["property_type", "villa"]]}
+{"text": "How much commission do you take to sell my apartment?", "intents": ["sell_or_trade_in"], "slots": [["property_type", "apartment"]]}
+{"text": "عايز أبيع محل في وسط البلد", "intents": ["sell_or_trade_in"], "slots": [["property_type", "retail"], ["location", "*"]]}
+{"text": "السلام عليكم", "intents": ["other"]}
+{"text": "Good morning", "intents": ["other"]}
+{"text": "متشكر جدا لذوقك", "intents": ["other"]}
+{"text": "Ok", "intents": ["other"]}
+{"text": "كل سنة وانت طيب", "intents": ["other"]}
+{"text": "Thanks a lot", "intents": ["other"]}
+{"text": "أهلا بيك يا فندم", "intents": ["other"]}
+{"text": "Happy new year!", "intents": ["other"]}
+{"text": "الجو برد أوي النهاردة", "intents": ["other"]}
+{"text": "👍", "intents": ["other"]}
+{"text": "الفيلا دي بكام وينفع تقسيط؟", "intents": ["price_inquiry", "financing"], "slots": [["property_type", "villa"], ["payment_type", "installments"]]}
+{"text": "غالية عليا، في خصم؟", "intents": ["price_objection", "negotiation"]}
+{"text": "The area doesn't suit us, do you have something in Sheikh Zayed?", "intents": ["property_search", "product_or_location_mismatch"], "slots": [["location", "loc_sheikh_zayed"]]}
+{"text": "Is it still available, and can I see it tomorrow?", "intents": ["availability", "viewing_request"], "slots": [["meeting_datetime", "2026-12-26"]]}
+{"text": "فين المشروع ومين المطور؟", "intents": ["location_question", "developer_or_roi_inquiry"]}
+{"text": "مش هقدر آجي بكرة، كلمني بالليل", "intents": ["meeting_cancellation", "call_or_meeting_request"]}
+{"text": "كبيرة علينا، عايزين أوضتين بس", "intents": ["property_search", "product_or_location_mismatch"], "slots": [["bedrooms", "2"]]}
+{"text": "خلاص اشتريت ومتبعتليش تاني", "intents": ["not_interested", "opt_out_or_complaint"]}
+{"text": "How much is it, and which floor?", "intents": ["price_inquiry", "unit_details_inquiry"]}
+{"text": "عجبتني، بس هاسأل مراتي الأول", "intents": ["decision_maker_blocker"]}
+{"text": "السعر مش غالي خالص", "intents": [], "not_intents": ["price_objection"]}
+{"text": "مش هقدر السبت، خليها الأحد", "intents": [], "not_intents": ["meeting_cancellation", "not_interested"]}
+{"text": "مش عايز أشتري دلوقتي، يمكن السنة الجاية", "intents": ["timeline_postponement"]}
+{"text": "الشقة دي لأ، بس وريني غيرها", "intents": [], "not_intents": ["not_interested", "opt_out_or_complaint"], "slots": [["property_type", "apartment"]]}
+{"text": "I'm not cancelling, just running late", "intents": [], "not_intents": ["meeting_cancellation"]}

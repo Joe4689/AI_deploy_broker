@@ -75,6 +75,8 @@ export interface M1AnalyzeRequest {
   sender: 'client';
   text: string;
   context: M1ContextMessage[];
+  // Names M1 removes before any model reads the text
+  redact_terms: string[];
   timestamp: string;
 }
 

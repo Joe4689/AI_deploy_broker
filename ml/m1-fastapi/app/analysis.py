@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from .providers import IntentProvider, SlotProvider
-from .schemas import INTENTS, AnalysisResult, AnalyzeRequest, Slot
+from .providers import IntentProvider, InvalidOutput, SlotProvider
+from .schemas import INTENTS, REJECTIONS, AnalysisResult, AnalyzeRequest, Slot
 from .text import NORMALIZER_VERSION, normalize_text, redact
+
+# Two hosted models are asked at the same time, so a message takes as long as the slower one
+_pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="m1-provider")
 
 
 def _bounds(value: Any) -> tuple[float, float] | None:
@@ -18,7 +22,9 @@ def _bounds(value: Any) -> tuple[float, float] | None:
     return None
 
 
-def decide(scores: dict[str, float], thresholds: dict[str, float], slots: list[Slot]) -> tuple[list[str], str | None, list[str]]:
+def decide(
+    scores: dict[str, float], thresholds: dict[str, float], slots: list[Slot], max_intents: int | None = None,
+) -> tuple[list[str], str | None, list[str]]:
     """Returns the intents that pass, the reason to abstain (or None) and warnings."""
     warnings: list[str] = []
     intents = [intent for intent in INTENTS if scores.get(intent, -1) >= thresholds[intent]]
@@ -27,6 +33,10 @@ def decide(scores: dict[str, float], thresholds: dict[str, float], slots: list[S
     if "other" in intents and len(intents) > 1:
         warnings.append("other_conflict")
         intents.remove("other")
+    if max_intents and len(intents) > max_intents:
+        # The labelling rule: rejections first, then the clearest
+        kept = sorted(intents, key=lambda intent: (intent not in REJECTIONS, -scores[intent]))[:max_intents]
+        intents = [intent for intent in intents if intent in kept]
 
     by_name = {slot.name: slot for slot in slots}
     total, down, bedrooms = (by_name.get(name) for name in ("total_price", "down_payment", "bedrooms"))
@@ -57,11 +67,19 @@ def analyze_message(request: AnalyzeRequest, intent_provider: IntentProvider, sl
         reason: str | None = "arabizi"
     else:
         context = [{"role": item.get("role", "client"), "text": clean(item.get("text", ""))[0]} for item in request.context]
-        reading = intent_provider.predict(context, text)
-        slots = slot_provider.extract(context, text)
-        scores = {name: round(float(value), 4) for name, value in reading.scores.items()}
-        intents, reason, notes = decide(reading.scores, intent_provider.thresholds, slots)
-        warnings = [*reading.warnings, *notes]
+        extracting = _pool.submit(slot_provider.extract, context, text, request.timestamp)
+        try:
+            reading = intent_provider.predict(context, text)
+            found = extracting.result()
+        except InvalidOutput:
+            reason = "invalid_output"
+        else:
+            slots = found.slots
+            scores = {name: round(float(value), 4) for name, value in reading.scores.items()}
+            intents, reason, notes = decide(
+                reading.scores, intent_provider.thresholds, slots, intent_provider.max_intents
+            )
+            warnings = [*reading.warnings, *found.warnings, *notes]
 
     return AnalysisResult(
         intents=intents, intent_scores=scores, slots=slots,

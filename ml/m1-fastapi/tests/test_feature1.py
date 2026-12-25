@@ -2,8 +2,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.providers import load_providers
+from app.providers import IntentResult, InvalidOutput, ProviderTimeout, ProviderUnavailable, SlotResult
 from app.schemas import INTENTS, SLOTS
+from app.settings import load_providers
 
 client = TestClient(app)
 
@@ -84,31 +85,78 @@ def test_arabizi_goes_to_review_without_calling_a_provider(text, monkeypatch):
     assert body["slots"] == []
 
 
-def test_providers_only_see_redacted_text(monkeypatch):
-    seen = []
+class StubProvider:
+    """Stands in for both providers and records what it was given."""
 
-    class Spy:
-        name = version = calibration_version = "spy"
-        thresholds = dict.fromkeys(INTENTS, 0.5)
+    name = version = calibration_version = "stub"
+    thresholds = dict.fromkeys(INTENTS, 0.7)
+    max_intents = 2
 
-        def predict(self, context, current):
-            from app.providers import IntentResult
-            seen.append((context, current))
-            return IntentResult({"price_inquiry": 0.9})
+    def __init__(self, scores=None, error=None):
+        self.scores, self.error, self.seen = scores or {"price_inquiry": 0.9}, error, []
 
-        def extract(self, context, current):
-            seen.append((context, current))
-            return []
+    def predict(self, context, current):
+        self.seen.append((context, current))
+        if self.error:
+            raise self.error
+        return IntentResult(self.scores)
 
-    monkeypatch.setattr("app.main.intent_provider", Spy())
-    monkeypatch.setattr("app.main.slot_provider", Spy())
-    analyze(
+    def extract(self, context, current, timestamp):
+        self.seen.append((context, current))
+        return SlotResult([], ["ambiguous_value"])
+
+
+@pytest.fixture
+def stub(monkeypatch):
+    def install(**options):
+        provider = StubProvider(**options)
+        monkeypatch.setattr("app.main.intent_provider", provider)
+        monkeypatch.setattr("app.main.slot_provider", provider)
+        return provider
+    return install
+
+
+def test_providers_only_see_redacted_text(stub):
+    provider = stub()
+    body = analyze(
         "I am Mona, call 01012345678",
         context=[{"role": "broker", "text": "Hi Mona, I am Karim, karim@example.com"}],
         redact_terms=["Mona", "Karim"],
     )
     expected = ([{"role": "broker", "text": "Hi <NAME>, I am <NAME>, <EMAIL>"}], "I am <NAME>, call <PHONE>")
-    assert seen == [expected, expected]
+    assert provider.seen == [expected, expected]
+    assert "ambiguous_value" in body["warnings"]
+
+
+@pytest.mark.parametrize("scores, expected", [
+    ({"price_inquiry": 0.71, "financing": 0.69}, ["price_inquiry"]),
+    # At most two: rejections first, then the clearest
+    ({"property_search": 0.95, "financing": 0.9, "price_objection": 0.75}, ["property_search", "price_objection"]),
+    ({"price_inquiry": 0.8, "financing": 0.9, "viewing_request": 0.99}, ["viewing_request", "financing"]),
+    ({"other": 0.99, "price_inquiry": 0.8}, ["price_inquiry"]),
+])
+def test_which_intents_are_kept(stub, scores, expected):
+    stub(scores=scores)
+    assert analyze("hello")["intents"] == expected
+
+
+@pytest.mark.parametrize("error, status, detail", [
+    (ProviderUnavailable("provider_out_of_credit"), 503, "provider_out_of_credit"),
+    (ProviderTimeout(), 504, "provider_timeout"),
+])
+def test_a_provider_failure_is_reported_and_not_answered_by_another(stub, error, status, detail):
+    stub(error=error)
+    response = client.post("/v1/analyze", json={"text": "villa price 2 million"})
+    assert response.status_code == status
+    assert response.json() == {"detail": detail}
+
+
+def test_an_unusable_answer_goes_to_review(stub):
+    stub(error=InvalidOutput("bad"))
+    body = analyze("villa price 2 million")
+    assert body["abstained"] is True
+    assert body["abstain_reason"] == "invalid_output"
+    assert body["intents"] == body["slots"] == []
 
 
 @pytest.mark.parametrize("terms", [["x" * 201], ["a"] * 11])
@@ -143,10 +191,20 @@ def test_providers_default_to_the_ones_that_need_no_key():
     assert load_providers({"M1_INTENT_PROVIDER": ""})[0].name == "keywords"
 
 
+def test_hosted_providers_can_be_chosen():
+    intents, slots = load_providers({
+        "M1_INTENT_PROVIDER": "jev", "M1_SLOT_PROVIDER": "GPT", "OPENROUTER_API_KEY": "key", "M1_API_TOKEN": "token",
+    })
+    assert (intents.name, slots.name) == ("jev", "gpt")
+    assert intents.version.startswith("jev-1.16")
+    assert slots.version.startswith("gpt-6-luna")
+
+
 @pytest.mark.parametrize("env, message", [
-    ({"M1_INTENT_PROVIDER": "jev"}, "planned but not built"),
-    ({"M1_SLOT_PROVIDER": "gpt"}, "planned but not built"),
+    ({"M1_INTENT_PROVIDER": "marbert"}, "planned but not built"),
     ({"M1_INTENT_PROVIDER": "jve"}, "not a known provider"),
+    ({"M1_INTENT_PROVIDER": "jev", "M1_API_TOKEN": "token"}, "OPENROUTER_API_KEY must be set"),
+    ({"M1_SLOT_PROVIDER": "gpt", "OPENROUTER_API_KEY": "key", "M1_API_TOKEN": " "}, "M1_API_TOKEN must be set"),
 ])
 def test_a_provider_that_cannot_run_stops_the_service(env, message):
     with pytest.raises(RuntimeError, match=message):

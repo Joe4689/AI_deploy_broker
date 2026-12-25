@@ -19,6 +19,7 @@ import {
   M1RejectedError,
   M1TransportError,
 } from './m1.types';
+import { buildRedactTerms } from './redact-terms';
 
 const RETRY_BATCH_CAP = 50;
 
@@ -172,6 +173,13 @@ export class MessageAnalysisService {
                 content: true,
                 occurredAt: true,
                 createdAt: true,
+                user: { select: { fullName: true } },
+                lead: {
+                  select: {
+                    fullName: true,
+                    assignedTo: { select: { fullName: true } },
+                  },
+                },
               },
             },
           },
@@ -194,6 +202,11 @@ export class MessageAnalysisService {
           sender: 'client',
           text: activity.content.trim(),
           context: await this.loadRecentContext(tx, activity),
+          redact_terms: buildRedactTerms([
+            activity.lead.fullName,
+            activity.user.fullName,
+            activity.lead.assignedTo?.fullName,
+          ]),
           timestamp: activity.occurredAt.toISOString(),
         };
       },

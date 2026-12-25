@@ -23,6 +23,7 @@ const backendDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repoDir = join(backendDir, '..');
 const m1Dir = join(repoDir, 'ml', 'm1-fastapi');
 const m1Python = join(m1Dir, '.venv', 'bin', 'python');
+const m1EnvFile = join(m1Dir, '.env');
 const apiPort = Number(process.env.PORT ?? 3000);
 
 const freePort = () =>
@@ -157,14 +158,22 @@ try {
         '127.0.0.1',
         '--port',
         String(m1Port),
+        // Optional: the model settings and the OpenRouter key (see ml/m1-fastapi/.env.example)
+        ...(existsSync(m1EnvFile) ? ['--env-file', m1EnvFile] : []),
       ],
       {
         cwd: m1Dir,
         env: { ...process.env, M1_API_TOKEN: m1Token },
-        stdio: 'ignore',
+        stdio: ['ignore', 'ignore', 'pipe'],
       },
     );
     m1Proc.on('error', () => {});
+    // M1 logs no message text. Its last line says why it did not start, for example a missing key
+    let m1LastLine = '';
+    m1Proc.stderr.on('data', (chunk) => {
+      const lines = String(chunk).trim().split('\n');
+      m1LastLine = lines[lines.length - 1] || m1LastLine;
+    });
 
     const ready = await waitForHealthz(candidateUrl, m1Proc);
     if (ready) {
@@ -172,11 +181,15 @@ try {
         ...env,
         M1_URL: candidateUrl,
         M1_API_TOKEN: m1Token,
+        M1_TIMEOUT_MS: '20000',
       };
-      m1StatusLine = `AI suggestions: on (M1 at ${candidateUrl})`;
+      const m1 = await (await fetch(`${candidateUrl}/healthz`)).json();
+      const reader = `${m1.intent_provider} and ${m1.slot_provider}`;
+      m1StatusLine = `AI suggestions: on (M1 at ${candidateUrl}, read by ${reader})`;
     } else {
       if (m1Proc.exitCode === null) m1Proc.kill('SIGTERM');
       m1Proc = undefined;
+      m1StatusLine = `AI suggestions: off, M1 did not start (${m1LastLine || 'no answer'})`;
     }
   }
 

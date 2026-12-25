@@ -32,7 +32,7 @@ BrokerIQ is an AI-powered CRM for Egyptian real estate brokerages (B2B SaaS). Th
    - `NOTIFICATIONS_SCHEDULER_ENABLED`: (Optional) Enable or disable in-app notification and reminder scheduler cron jobs (default: `true`; set to `false` in tests/worker environments).
    - `M1_URL`: (Optional) Base HTTP/HTTPS URL for the M1 message-understanding service (e.g. `http://localhost:8000`). If unset, inbound client messages are logged without AI analysis.
    - `M1_API_TOKEN`: (Optional) Shared secret sent as `X-Internal-Token` to M1 when set.
-   - `M1_TIMEOUT_MS`: (Optional) Timeout in milliseconds for M1 `/v1/analyze` requests (`500`–`30000`, default: `5000`).
+   - `M1_TIMEOUT_MS`: (Optional) Timeout in milliseconds for M1 `/v1/analyze` requests (`500`–`30000`, default: `5000`). Use `20000` when M1 uses a hosted model.
    > Note: Storage environment variables are optional. If bucket or credentials are not configured, the application still boots normally; document endpoints return 503 (`File storage is not configured`). Credentials are never logged.
 
 You can generate the required 32-byte base64 secrets using:

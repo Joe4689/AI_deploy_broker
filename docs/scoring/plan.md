@@ -412,7 +412,7 @@ run. `score` stays for existing callers. The lead page also gets the last 7 scor
   message stays unread. Only `504` counts as one of its 3 attempts.
 - New `abstain_reason` values: `arabizi` and `invalid_output`.
 
-**Jev** gets one yes/no question per intent, all in one request, with the definitions from the project's
+**Jev** gets one yes/no question per intent, all in one request to OpenRouter's Decisions API, with the definitions from the project's
 labelling prompt. An intent passes at 0.70. At most two are kept, following the labelling rules: rejections
 first, then the most likely. `other` is dropped when anything else passes. `listing_forward` is not asked.
 
@@ -439,7 +439,8 @@ it passed. It is not a probability.
 and the known client and broker names are replaced first. Requests ask OpenRouter for providers that do not
 store data. Whether both models have such a provider is *Open* and is checked in milestone 2.
 
-**Limit of redaction:** a third person's name typed in a chat is not caught. That is acceptable for invented
+**Limit of redaction:** a third person's name typed in a chat is not caught, and neither is a known name written
+in the other alphabet. That is acceptable for invented
 chats. Real chats need a stronger remover and client consent first
 ([ADR 6](../adr/0006-demo-data-and-privacy.md)).
 
@@ -524,7 +525,6 @@ Prices were read on 2026-12-25 from [OpenAI](https://developers.openai.com/docs/
 |---|---|
 | Neither model has been measured on Egyptian real-estate chat | Measure in milestone 2, before any screen is built on them |
 | The 0.70 threshold came from an older Jev version | Recheck it in milestone 2 |
-| Jev's OpenRouter endpoint is marked alpha and may change | One small adapter, a pinned version, contract tests |
 | A wrong "opt out" sets a good lead to 0 | The reason and its message are shown, and later interest from the client lifts it |
 | Work runs inside the backend, so a restart stops a run | Accepted: messages stay unread and the next press continues. Revisit with several backend servers |
 | The existing limit of 100 requests a minute counts per address, and an office can share one | Progress is polled every 3 seconds and gets its own limit |
@@ -542,14 +542,15 @@ Each milestone is one pull request, shown to the owner before the next begins.
 - [x] Done when all existing tests pass and the demo still runs with no key
 
 **2. Models**
-- [ ] Jev and GPT providers, with fake-server tests
-- [ ] Backend sends the client's and broker's names as `redact_terms`
+- [x] Jev and GPT providers, with fake-server tests
+- [x] Backend sends the client's and broker's names as `redact_terms`
 - [ ] Live check, data-retention check and quality report on invented messages
 - [ ] Needs from the owner: an OpenRouter key with a spending limit
 
 **3. Scoring**
 - [ ] Score rules with the worked examples as tests
 - [ ] Runs: scope, overlap, progress, resume. Reading moves from logging to the press
+- [ ] A provider outage does not use up a message's 3 attempts
 - [ ] New fields on the lead endpoints
 
 **4. Screens and demo**
