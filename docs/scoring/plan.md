@@ -1,6 +1,6 @@
 # Lead scoring: system design plan
 
-Date: 2026-12-25. Status: **approved by the product owner on 2026-12-25**. Nothing here is built yet.
+Date: 2026-12-25. Status: **approved by the product owner on 2026-12-25**. Progress is in the [roadmap](#12-roadmap).
 
 One press of **Score leads** reads the client messages that have not been read, then scores the
 leads from 0 to 100. A timer can start the same run later. This plan covers M1 (understanding
@@ -535,13 +535,15 @@ Prices were read on 2026-12-25 from [OpenAI](https://developers.openai.com/docs/
 Each milestone is one pull request, shown to the owner before the next begins.
 
 **1. Foundations** (no paid calls)
-- [ ] M1: provider settings, 24 intents, 13 slots, ranges, `redact_terms`
-- [ ] M1: fix Arabizi detection, extend redaction, remove the demo webhook
-- [ ] Backend: new tables and new names in the M1 checks. Seed without invented scores
-- [ ] Done when all existing tests pass and the demo still runs with no key
+- [x] M1: provider settings, 24 intents, 13 slots, ranges, `redact_terms`
+- [x] M1: fix Arabizi detection, extend redaction, remove the demo webhook
+- [x] Backend: new tables and new names in the M1 checks. Seed without invented scores
+- [x] Web app: English and Arabic names for the new intents
+- [x] Done when all existing tests pass and the demo still runs with no key
 
 **2. Models**
 - [ ] Jev and GPT providers, with fake-server tests
+- [ ] Backend sends the client's and broker's names as `redact_terms`
 - [ ] Live check, data-retention check and quality report on invented messages
 - [ ] Needs from the owner: an OpenRouter key with a spending limit
 
@@ -552,7 +554,7 @@ Each milestone is one pull request, shown to the owner before the next begins.
 
 **4. Screens and demo**
 - [ ] Button and progress on the leads and team leads pages. Scores, reasons and filters switched on
-- [ ] English and Arabic text for the new intents and reasons
+- [ ] English and Arabic text for the reasons
 - [ ] Invented demo chats, end-to-end tests, updated demo guide
 
 **5. Timer and publishing**

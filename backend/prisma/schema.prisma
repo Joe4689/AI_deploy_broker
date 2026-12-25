@@ -81,6 +81,24 @@ enum MessageAnalysisStatus {
   FAILED
 }
 
+enum ScoringTrigger {
+  MANUAL
+  SCHEDULED
+}
+
+enum ScoringRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum LeadScoreState {
+  SCORED
+  NO_MESSAGES
+  DO_NOT_CONTACT
+  NEEDS_REVIEW
+}
+
 enum ContractDocumentStatus {
   PENDING_UPLOAD
   UPLOADED
@@ -153,6 +171,8 @@ model Brokerage {
   coachingSessions CoachingSession[]
   coachingActionItems CoachingActionItem[]
   messageAnalyses MessageAnalysis[]
+  scoringRuns ScoringRun[]
+  leadScores LeadScore[]
   teamTargets TeamTarget[]
   brokerTargets BrokerTarget[]
   oneOnOnes OneOnOne[]
@@ -218,6 +238,7 @@ model User {
   authoredCoachingReviews  CoachingReview[]     @relation("AuthoredCoachingReviews")
   brokerCoachingReviews    CoachingReview[]     @relation("BrokerCoachingReviews")
   aiFeedbacks              AiFeedback[]
+  startedScoringRuns       ScoringRun[]
   failedLoginCount Int            @default(0)
   lockedUntil      DateTime?
   passwordChangedAt DateTime?
@@ -279,6 +300,10 @@ model Lead {
   coachingSessions CoachingSession[]
   coachingReviews  CoachingReview[]
   messageAnalyses MessageAnalysis[]
+  // score mirrors the current score: lists sort by it. Both are written in one transaction
+  currentScoreId  String?       @unique
+  currentScore    LeadScore?    @relation("CurrentLeadScore", fields: [currentScoreId], references: [id], onDelete: SetNull)
+  scores          LeadScore[]   @relation("LeadScores")
   aiFeedbacks     AiFeedback[]
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
@@ -710,6 +735,58 @@ model MessageAnalysis {
   @@index([brokerageId, leadId, createdAt])
   @@index([brokerageId, status, updatedAt])
   @@map("message_analyses")
+}
+
+// One press of "Score leads", or one tick of the timer. See docs/scoring/plan.md
+model ScoringRun {
+  id              String           @id @default(cuid())
+  brokerageId     String
+  brokerage       Brokerage        @relation(fields: [brokerageId], references: [id])
+  trigger         ScoringTrigger
+  startedById     String?
+  startedBy       User?            @relation(fields: [startedById], references: [id], onDelete: SetNull)
+  assigneeIds     String[]
+  status          ScoringRunStatus @default(RUNNING)
+  messagesTotal   Int              @default(0)
+  messagesRead    Int              @default(0)
+  messagesFailed  Int              @default(0)
+  messagesLeft    Int              @default(0)
+  leadsTotal      Int              @default(0)
+  leadsScored     Int              @default(0)
+  leadsNotUpdated Int              @default(0)
+  providers       Json?
+  error           String?
+  startedAt       DateTime         @default(now())
+  heartbeatAt     DateTime         @default(now())
+  finishedAt      DateTime?
+  scores          LeadScore[]
+
+  @@index([brokerageId, status])
+  @@index([brokerageId, startedAt])
+  @@map("scoring_runs")
+}
+
+// NOTE: migration 20261225010000_lead_scoring adds a check constraint:
+//   lead_scores_score_matches_state: 0-100 when SCORED, 0 when DO_NOT_CONTACT, null otherwise
+model LeadScore {
+  id            String         @id @default(cuid())
+  brokerageId   String
+  brokerage     Brokerage      @relation(fields: [brokerageId], references: [id])
+  leadId        String
+  lead          Lead           @relation("LeadScores", fields: [leadId], references: [id], onDelete: Cascade)
+  runId         String
+  run           ScoringRun     @relation(fields: [runId], references: [id])
+  state         LeadScoreState
+  score         Int?
+  contributions Json
+  features      Json
+  rulesVersion  String
+  scoredAt      DateTime       @default(now())
+  currentFor    Lead?          @relation("CurrentLeadScore")
+
+  @@unique([runId, leadId])
+  @@index([brokerageId, leadId, scoredAt])
+  @@map("lead_scores")
 }
 
 model TeamTarget {

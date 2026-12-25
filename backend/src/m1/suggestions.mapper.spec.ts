@@ -5,7 +5,7 @@ import { mapSuggestions } from './suggestions.mapper';
 const makeSlot = (
   overrides: Partial<M1Slot> & Pick<M1Slot, 'name' | 'clean'>,
 ): M1Slot => ({
-  raw: String(overrides.clean ?? ''),
+  raw: 'text',
   unit: null,
   confidence: 0.9,
   source: 'rule',
@@ -301,6 +301,28 @@ describe('mapSuggestions', () => {
       makeSlot({ name: 'property_type', clean: 'toString' }),
     ];
     expect(mapSuggestions(slots, emptyLead).suggestions).toEqual([]);
+  });
+
+  it('uses the top of a price range as the budget, and shows other ranges as text', () => {
+    const slots: M1Slot[] = [
+      makeSlot({
+        name: 'total_price',
+        clean: { min: 3_000_000, max: 5_000_000 },
+        unit: 'EGP',
+      }),
+      makeSlot({ name: 'area_m2', clean: { min: 100, max: 150 }, unit: 'm2' }),
+    ];
+    const result = mapSuggestions(slots, emptyLead);
+    expect(result.suggestions).toEqual([
+      {
+        field: 'budgetMax',
+        value: 5_000_000,
+        label: 'budget (price mentioned)',
+      },
+    ]);
+    expect(result.details).toEqual([
+      { name: 'area_m2', value: '100-150', unit: 'm2' },
+    ]);
   });
 
   it('gives no budget suggestion for a price in another currency', () => {

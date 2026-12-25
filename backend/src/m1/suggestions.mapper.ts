@@ -1,5 +1,6 @@
 import { PropertyType } from '@prisma/client';
 import { toNullableNumber } from '../leads/mappers/lead.mapper';
+import { isM1Range } from './m1-result.validator';
 import {
   AiSuggestionField,
   M1Slot,
@@ -77,7 +78,9 @@ export function mapSuggestions(
     if (!SUGGESTION_SLOT_NAMES.has(slot.name)) {
       details.push({
         name: slot.name,
-        value: slot.clean ?? slot.raw,
+        value: isM1Range(slot.clean)
+          ? `${slot.clean.min}-${slot.clean.max}`
+          : (slot.clean ?? slot.raw),
         unit: slot.unit,
       });
     }
@@ -177,8 +180,10 @@ function mapBudgetMaxSuggestion(
     ) {
       continue;
     }
-    if (typeof slot.clean === 'number' && Number.isFinite(slot.clean)) {
-      distinctPrices.add(slot.clean);
+    // "3 to 5 million" sets the most the client would pay
+    const price = isM1Range(slot.clean) ? slot.clean.max : slot.clean;
+    if (typeof price === 'number' && Number.isFinite(price)) {
+      distinctPrices.add(price);
     }
   }
 

@@ -1,6 +1,6 @@
 # BrokerIQ database — entity-relationship diagrams
 
-PostgreSQL database, 26 tables, defined in [`backend/prisma/schema.prisma`](../backend/prisma/schema.prisma)
+PostgreSQL database, 28 tables, defined in [`backend/prisma/schema.prisma`](../backend/prisma/schema.prisma)
 and built by the migrations in [`backend/prisma/migrations`](../backend/prisma/migrations).
 
 **How to read the diagrams** (crow's-foot notation):
@@ -15,7 +15,7 @@ and built by the migrations in [`backend/prisma/migrations`](../backend/prisma/m
 **One rule that applies to every table:** every table except `brokerages` has a `brokerageId`
 foreign key to `brokerages`. That is the tenant boundary: PostgreSQL row-level security only
 returns rows whose `brokerageId` matches the signed-in user's brokerage. To keep the diagrams
-readable, those 25 lines to `brokerages` are drawn only in the Organization diagram.
+readable, those 27 lines to `brokerages` are drawn only in the Organization diagram.
 
 Types: `string` is PostgreSQL `text`, `decimal` is `numeric(14,2)` for money (`numeric(12,2)` for
 lead budgets, `numeric(5,2)` for percentages), `datetime` is `timestamp`, `string[]` is `text[]`.
@@ -24,7 +24,7 @@ CUID string.
 
 ## 1. Overview
 
-All 26 tables and how they connect. Columns are in the detailed diagrams below. `users` also
+All 28 tables and how they connect. Columns are in the detailed diagrams below. `users` also
 links to most tables as author or owner; those links are shown in the detailed diagrams.
 
 ```mermaid
@@ -43,6 +43,9 @@ erDiagram
     leads ||--o{ follow_ups : "has"
     activities ||--o| message_analyses : "analysed by AI"
     leads ||--o{ ai_feedback : "gets"
+    users |o--o{ scoring_runs : "starts"
+    scoring_runs ||--o{ lead_scores : "produces"
+    leads ||--o{ lead_scores : "is scored in"
     projects ||--o{ properties : "contains"
     leads ||--o{ property_options : "is shown"
     properties ||--o{ property_options : "shown as"
@@ -163,6 +166,8 @@ erDiagram
 A lead is a potential client. Everything that happens to a lead (calls, WhatsApp messages, notes,
 stage changes, reassignments) is an `activities` row. Each inbound client message gets one
 `message_analyses` row with the M1 AI result, and brokers' corrections are kept in `ai_feedback`.
+A `scoring_runs` row is one press of **Score leads**, and `lead_scores` holds its result for each lead.
+These two tables are ready, and the [scoring that fills them](scoring/plan.md) is not built yet.
 
 ```mermaid
 erDiagram
@@ -175,7 +180,8 @@ erDiagram
         string emailHash "blind index"
         LeadStatus status
         LeadPriority priority
-        float score
+        float score "copy of the current score, for sorting"
+        string currentScoreId FK, UK
         decimal budgetMin
         decimal budgetMax
         string[] preferredAreas
@@ -256,6 +262,38 @@ erDiagram
         json payload "the correction"
         datetime createdAt
     }
+    scoring_runs {
+        string id PK
+        string brokerageId FK
+        ScoringTrigger trigger
+        string startedById FK "null for the timer"
+        string[] assigneeIds "brokers covered"
+        ScoringRunStatus status
+        int messagesTotal
+        int messagesRead
+        int messagesFailed
+        int messagesLeft "over the limit"
+        int leadsTotal
+        int leadsScored
+        int leadsNotUpdated
+        json providers "names and versions used"
+        string error "code, never message text"
+        datetime startedAt
+        datetime heartbeatAt
+        datetime finishedAt
+    }
+    lead_scores {
+        string id PK
+        string brokerageId FK
+        string leadId FK "one per lead and run"
+        string runId FK
+        LeadScoreState state
+        int score "0-100, null when not scored"
+        json contributions "code, points, time, message"
+        json features "inputs at that time"
+        string rulesVersion
+        datetime scoredAt
+    }
     users {
         string id PK "see diagram 2"
     }
@@ -276,6 +314,10 @@ erDiagram
     leads ||--o{ ai_feedback : "gets"
     users ||--o{ ai_feedback : "gives"
     activities |o--o{ ai_feedback : "about"
+    users |o--o{ scoring_runs : "starts"
+    scoring_runs ||--o{ lead_scores : "produces"
+    leads ||--o{ lead_scores : "is scored in"
+    lead_scores |o--o| leads : "current score of"
 ```
 
 ## 4. Properties and the sales pipeline
@@ -588,6 +630,9 @@ erDiagram
 | FollowUpType | CALL, WHATSAPP, MEETING |
 | FollowUpStatus | PENDING, DONE, CANCELLED |
 | MessageAnalysisStatus | PENDING, DONE, FAILED |
+| ScoringTrigger | MANUAL, SCHEDULED |
+| ScoringRunStatus | RUNNING, COMPLETED, FAILED |
+| LeadScoreState | SCORED, NO_MESSAGES, DO_NOT_CONTACT, NEEDS_REVIEW |
 | AiFeedbackTarget | INTENT, SLOT, PROFILE_UPDATE, SCORE, SUGGESTION, REACTION |
 | FinishingType | CORE_AND_SHELL, SEMI_FINISHED, FULLY_FINISHED, FURNISHED |
 | ShareChannel | WHATSAPP, CALL, IN_PERSON |

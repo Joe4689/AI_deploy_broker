@@ -16,6 +16,7 @@ export const AI_SUGGESTION_FIELDS = [
 
 export type AiSuggestionField = (typeof AI_SUGGESTION_FIELDS)[number];
 
+// Same list as ml/m1-fastapi/app/schemas.py. Stored readings use these names: add, never rename
 export const M1_INTENTS = [
   'price_inquiry',
   'availability',
@@ -25,6 +26,20 @@ export const M1_INTENTS = [
   'financing',
   'location_question',
   'follow_up',
+  'unit_details_inquiry',
+  'developer_or_roi_inquiry',
+  'call_or_meeting_request',
+  'buying_readiness',
+  'price_objection',
+  'product_or_location_mismatch',
+  'decision_maker_blocker',
+  'meeting_cancellation',
+  'timeline_postponement',
+  'passive_brush_off',
+  'not_interested',
+  'opt_out_or_complaint',
+  'wrong_number_or_invalid',
+  'sell_or_trade_in',
   'listing_forward',
   'other',
 ] as const;
@@ -33,6 +48,7 @@ export type M1Intent = (typeof M1_INTENTS)[number];
 
 export const M1_SLOT_NAMES = [
   'location',
+  'project',
   'property_type',
   'total_price',
   'down_payment',
@@ -43,6 +59,7 @@ export const M1_SLOT_NAMES = [
   'finishing',
   'payment_type',
   'delivery_date',
+  'meeting_datetime',
 ] as const;
 
 export type M1SlotName = (typeof M1_SLOT_NAMES)[number];
@@ -61,10 +78,15 @@ export interface M1AnalyzeRequest {
   timestamp: string;
 }
 
+export interface M1Range {
+  min: number;
+  max: number;
+}
+
 export interface M1Slot {
   name: M1SlotName;
   raw: string;
-  clean: string | number | boolean | null;
+  clean: string | number | boolean | M1Range | null;
   unit: string | null;
   confidence: number;
   source: string;

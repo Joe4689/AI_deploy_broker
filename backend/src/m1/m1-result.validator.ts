@@ -3,6 +3,7 @@ import {
   M1_SLOT_NAMES,
   M1AnalysisResult,
   M1Intent,
+  M1Range,
   M1RejectedError,
   M1Slot,
   M1SlotName,
@@ -28,13 +29,22 @@ function isUnitProbability(value: unknown): value is number {
   );
 }
 
-function isValidSlotCleanValue(
-  value: unknown,
-): value is string | number | boolean | null {
+/** A range has exactly two finite numbers, lowest first. */
+export function isM1Range(value: unknown): value is M1Range {
+  return (
+    isPlainObject(value) &&
+    Object.keys(value).length === 2 &&
+    Number.isFinite(value.min) &&
+    Number.isFinite(value.max) &&
+    (value.min as number) <= (value.max as number)
+  );
+}
+
+function isValidSlotCleanValue(value: unknown): value is M1Slot['clean'] {
   if (value === null) return true;
   if (typeof value === 'string' || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isFinite(value);
-  return false;
+  return isM1Range(value);
 }
 
 function rejectInvalid(detail: string): never {
@@ -52,7 +62,7 @@ function validateSlot(rawSlot: unknown, index: number): M1Slot {
     rejectInvalid(`slots[${index}].raw must be a string`);
   }
   if (!('clean' in rawSlot) || !isValidSlotCleanValue(rawSlot.clean)) {
-    rejectInvalid(`slots[${index}].clean must be a scalar JSON value`);
+    rejectInvalid(`slots[${index}].clean must be a scalar JSON value or a range`);
   }
   if (rawSlot.unit !== null && typeof rawSlot.unit !== 'string') {
     rejectInvalid(`slots[${index}].unit must be a string or null`);
