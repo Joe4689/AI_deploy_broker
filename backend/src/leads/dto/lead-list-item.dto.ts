@@ -1,10 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  LeadPriority,
-  LeadStatus,
-  PropertyType,
-} from '@prisma/client';
+import { LeadPriority, LeadStatus, PropertyType } from '@prisma/client';
 import { CampaignSummaryDto } from './campaign-summary.dto';
+import { LeadScoringDto } from './lead-scoring.dto';
 
 export class LeadListItemDto {
   @ApiProperty({ description: 'Lead unique identifier (CUID)' })
@@ -25,9 +22,16 @@ export class LeadListItemDto {
   @ApiPropertyOptional({
     type: Number,
     nullable: true,
-    description: 'AI qualification score (0-100)',
+    description: 'Current score (0-100), the same as scoring.score',
   })
   score!: number | null;
+
+  @ApiPropertyOptional({
+    type: () => LeadScoringDto,
+    nullable: true,
+    description: 'The current score and its reasons. Null before the first run',
+  })
+  scoring!: LeadScoringDto | null;
 
   @ApiPropertyOptional({
     enum: PropertyType,
@@ -39,14 +43,16 @@ export class LeadListItemDto {
   @ApiPropertyOptional({
     type: Number,
     nullable: true,
-    description: 'Minimum budget in EGP (represented as a number, never Decimal)',
+    description:
+      'Minimum budget in EGP (represented as a number, never Decimal)',
   })
   budgetMin!: number | null;
 
   @ApiPropertyOptional({
     type: Number,
     nullable: true,
-    description: 'Maximum budget in EGP (represented as a number, never Decimal)',
+    description:
+      'Maximum budget in EGP (represented as a number, never Decimal)',
   })
   budgetMax!: number | null;
 

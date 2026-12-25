@@ -9,6 +9,11 @@ import {
 import { FieldCryptoService } from '../../crypto/field-crypto.service';
 import { LeadDetailDto } from '../dto/lead-detail.dto';
 import { LeadListItemDto } from '../dto/lead-list-item.dto';
+import {
+  CURRENT_SCORE_SELECT,
+  CurrentScore,
+  toLeadScoringDto,
+} from '../utils/lead-score.util';
 
 export interface LeadPrismaEntity {
   id: string;
@@ -20,6 +25,7 @@ export interface LeadPrismaEntity {
   status: LeadStatus;
   priority: LeadPriority;
   score: number | null;
+  currentScore?: CurrentScore | null;
   budgetMin: { toString(): string } | number | null;
   budgetMax: { toString(): string } | number | null;
   preferredAreas: string[];
@@ -49,6 +55,7 @@ export interface LeadPrismaEntity {
 export const LEAD_INCLUDE = {
   campaign: { select: { id: true, name: true, platform: true } },
   assignedTo: { select: { id: true, fullName: true } },
+  currentScore: { select: CURRENT_SCORE_SELECT },
 } satisfies Prisma.LeadInclude;
 
 /** Converts a nullable Prisma Decimal (or number) to a plain number. */
@@ -70,6 +77,7 @@ export class LeadMapper {
       status: lead.status,
       priority: lead.priority,
       score: lead.score ?? null,
+      scoring: lead.currentScore ? toLeadScoringDto(lead.currentScore) : null,
       propertyType: lead.propertyType ?? null,
       budgetMin: toNullableNumber(lead.budgetMin),
       budgetMax: toNullableNumber(lead.budgetMax),
@@ -90,7 +98,9 @@ export class LeadMapper {
 
   toDetailDto(lead: LeadPrismaEntity): LeadDetailDto {
     return Object.assign(this.toListItemDto(lead), {
-      email: lead.emailEncrypted ? this.crypto.decrypt(lead.emailEncrypted) : null,
+      email: lead.emailEncrypted
+        ? this.crypto.decrypt(lead.emailEncrypted)
+        : null,
       notes: lead.notes ?? null,
       lostReason: lead.lostReason ?? null,
       updatedAt: lead.updatedAt,

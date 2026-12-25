@@ -91,9 +91,11 @@ BrokerIQ optionally connects to the M1 FastAPI service (`ml/m1-fastapi/`) to ext
 
 - **Environment variables:** `M1_URL` (optional base HTTP/HTTPS URL; when unset, AI analysis is disabled and `GET /leads/:id/ai-suggestions` returns `[]`), `M1_API_TOKEN` (optional shared secret sent as `X-Internal-Token`), and `M1_TIMEOUT_MS` (request timeout in ms, `500`–`30000`, default `5000`).
 - **Flow:**
-  1. Log an inbound client message via `POST /api/v1/leads/:id/activities` (`type: "WHATSAPP"`, `direction: "INBOUND"`, `content`). The backend persists a `MessageAnalysis` row and calls M1 inline (with a cron retry for `PENDING` rows).
-  2. Review unresolved suggestions via `GET /api/v1/leads/:id/ai-suggestions` (assignee or their team leader). Abstained analyses return `suggestions: []` with `needsReview: true`.
-  3. Confirm selected fields via `POST /api/v1/leads/:id/ai-suggestions/:analysisId/apply` (assignee only) or mark reviewed/ignored via `POST /api/v1/leads/:id/ai-suggestions/:analysisId/dismiss`.
+  1. Log an inbound client message via `POST /api/v1/leads/:id/activities` (`type: "WHATSAPP"`, `direction: "INBOUND"`, `content`). The backend stores it with a `PENDING` `MessageAnalysis` row. The next scoring run sends it to M1.
+  2. Start a run with `POST /api/v1/scoring-runs` and follow it with `GET /api/v1/scoring-runs/:id`.
+  3. Review unresolved suggestions via `GET /api/v1/leads/:id/ai-suggestions` (assignee or their team leader). Abstained and failed analyses return `suggestions: []` with `needsReview: true`.
+  4. Confirm selected fields via `POST /api/v1/leads/:id/ai-suggestions/:analysisId/apply` (assignee only) or mark reviewed/ignored via `POST /api/v1/leads/:id/ai-suggestions/:analysisId/dismiss`.
+- **Lead scores:** a run reads the caller's unread messages, then scores their open leads (a team leader's run covers the whole team). Scores appear as `scoring` on the lead endpoints. Each team leader can change their team's points with `PUT /api/v1/scoring-rules`. Rules, errors and data model: [docs/scoring/plan.md](../docs/scoring/plan.md).
 - **Demo:** `npm run demo` automatically starts M1 when `ml/m1-fastapi/.venv` exists (wiring `M1_URL` and a per-run `M1_API_TOKEN`); otherwise it runs the API with AI suggestions off.
 
 ## API & Documentation

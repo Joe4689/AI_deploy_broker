@@ -46,6 +46,8 @@ erDiagram
     users |o--o{ scoring_runs : "starts"
     scoring_runs ||--o{ lead_scores : "produces"
     leads ||--o{ lead_scores : "is scored in"
+    teams ||--o{ scoring_rules : "sets points in"
+    scoring_rules |o--o{ lead_scores : "points used"
     projects ||--o{ properties : "contains"
     leads ||--o{ property_options : "is shown"
     properties ||--o{ property_options : "shown as"
@@ -166,8 +168,8 @@ erDiagram
 A lead is a potential client. Everything that happens to a lead (calls, WhatsApp messages, notes,
 stage changes, reassignments) is an `activities` row. Each inbound client message gets one
 `message_analyses` row with the M1 AI result, and brokers' corrections are kept in `ai_feedback`.
-A `scoring_runs` row is one press of **Score leads**, and `lead_scores` holds its result for each lead.
-These two tables are ready, and the [scoring that fills them](scoring/plan.md) is not built yet.
+A `scoring_runs` row is one [scoring run](scoring/plan.md), and `lead_scores` holds its result for each lead.
+`scoring_rules` holds the points each team leader saved for their team.
 
 ```mermaid
 erDiagram
@@ -292,7 +294,17 @@ erDiagram
         json contributions "code, points, time, message"
         json features "inputs at that time"
         string rulesVersion
+        string rulesId FK "null for the thesis points"
         datetime scoredAt
+    }
+    scoring_rules {
+        string id PK
+        string brokerageId FK
+        string teamId FK
+        int version "1, 2, 3 per team"
+        json points
+        string savedById FK
+        datetime savedAt
     }
     users {
         string id PK "see diagram 2"
@@ -318,6 +330,8 @@ erDiagram
     scoring_runs ||--o{ lead_scores : "produces"
     leads ||--o{ lead_scores : "is scored in"
     lead_scores |o--o| leads : "current score of"
+    users |o--o{ scoring_rules : "saves"
+    scoring_rules |o--o{ lead_scores : "points used"
 ```
 
 ## 4. Properties and the sales pipeline

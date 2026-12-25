@@ -173,6 +173,7 @@ model Brokerage {
   messageAnalyses MessageAnalysis[]
   scoringRuns ScoringRun[]
   leadScores LeadScore[]
+  scoringRules ScoringRules[]
   teamTargets TeamTarget[]
   brokerTargets BrokerTarget[]
   oneOnOnes OneOnOne[]
@@ -195,6 +196,7 @@ model Team {
   leader      User      @relation("TeamLeader", fields: [leaderId], references: [id])
   members     User[]    @relation("TeamMembers")
   targets     TeamTarget[]
+  scoringRules ScoringRules[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -239,6 +241,7 @@ model User {
   brokerCoachingReviews    CoachingReview[]     @relation("BrokerCoachingReviews")
   aiFeedbacks              AiFeedback[]
   startedScoringRuns       ScoringRun[]
+  savedScoringRules        ScoringRules[]
   failedLoginCount Int            @default(0)
   lockedUntil      DateTime?
   passwordChangedAt DateTime?
@@ -781,12 +784,33 @@ model LeadScore {
   contributions Json
   features      Json
   rulesVersion  String
+  rulesId       String?
+  rules         ScoringRules?  @relation(fields: [rulesId], references: [id], onDelete: SetNull)
   scoredAt      DateTime       @default(now())
   currentFor    Lead?          @relation("CurrentLeadScore")
 
   @@unique([runId, leadId])
   @@index([brokerageId, leadId, scoredAt])
   @@map("lead_scores")
+}
+
+// One saved version of a team's points. Rows are only ever added: the newest is in use, and a team
+// with none uses the thesis points in src/scoring/scoring-points.ts
+model ScoringRules {
+  id          String      @id @default(cuid())
+  brokerageId String
+  brokerage   Brokerage   @relation(fields: [brokerageId], references: [id])
+  teamId      String
+  team        Team        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  version     Int
+  points      Json
+  savedById   String?
+  savedBy     User?       @relation(fields: [savedById], references: [id], onDelete: SetNull)
+  savedAt     DateTime    @default(now())
+  scores      LeadScore[]
+
+  @@unique([teamId, version])
+  @@map("scoring_rules")
 }
 
 model TeamTarget {

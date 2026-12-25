@@ -73,8 +73,10 @@ Open http://localhost:5173 and sign in with a seeded user and the printed passwo
    loaded from the API.
 4. **The AI flow end to end.** Chats → pick a lead → **Log client message** → type, for example,
    `عايز فيلا في الشيخ زايد، ميزانيتي 9 مليون، في تقسيط؟` → **Log message**. The backend saves the
-   message, sends it to M1, and the chat shows the detected intents and an **AI suggestion**
-   (villa · Sheikh Zayed · max budget 9M). Press **Apply**: the lead's profile updates (the header
+   message unread. The page has no **Score leads** button yet, so start a run from Swagger: authorize as
+   the same broker and execute `POST /api/v1/scoring-runs`. After a few seconds `GET /api/v1/leads/my`
+   shows the lead's score and its reasons under `scoring`. Reload the chat: it shows the detected intents and an
+   **AI suggestion** (villa · Sheikh Zayed · max budget 9M). Press **Apply**: the lead's profile updates (the header
    budget changes). In Network you see `POST …/activities` then `POST …/ai-suggestions/:id/apply`.
 5. **Rules on the server.** Apply a budget lower than the lead's minimum → the API refuses (400);
    apply twice → 409. A broker never sees the **My team** area.
@@ -87,7 +89,8 @@ Open http://localhost:5173 and sign in with a seeded user and the printed passwo
 
 ## What is not connected yet (shown honestly in the UI)
 
-- Lead score / hot-warm-cold (M2) — scores show "—". See the [plan](scoring/plan.md).
+- Lead score / hot-warm-cold (M2): the API scores leads, but the pages still show "—". The button and the
+  scores on the pages come next. See the [plan](scoring/plan.md).
 - Copilot answers and drafted replies — "Copilot is not connected yet".
 - Sending real WhatsApp messages (Twilio) — messages are logged on the lead, not sent.
 

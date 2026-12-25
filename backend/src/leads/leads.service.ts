@@ -18,6 +18,7 @@ import { CreateLeadDto } from './dto/create-lead.dto';
 import { GetMyLeadsQueryDto } from './dto/get-my-leads-query.dto';
 import { LeadDetailDto } from './dto/lead-detail.dto';
 import { LeadListResponseDto } from './dto/lead-list-response.dto';
+import { ScoreTrendPointDto } from './dto/lead-scoring.dto';
 import { LeadQueueSummaryDto } from './dto/lead-queue-summary.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { LeadAccessService } from './leads.access.service';
@@ -30,11 +31,14 @@ import {
   buildCairoDayRangeFilter,
   getCairoDayBounds,
 } from './utils/cairo-date.util';
+import { buildBucketFilter } from './utils/lead-score.util';
 import { buildLeadSearchFilter } from './utils/lead-search.util';
 import {
   canTransition,
   executeStatusTransition,
 } from './utils/lead-transition.util';
+
+const SCORE_TREND_LENGTH = 7;
 
 @Injectable()
 export class LeadsService {
@@ -139,6 +143,7 @@ export class LeadsService {
       propertyType,
       search,
       followUp,
+      bucket,
       sortBy,
       order = 'asc',
       page,
@@ -159,6 +164,10 @@ export class LeadsService {
 
     if (propertyType) {
       where.propertyType = propertyType;
+    }
+
+    if (bucket) {
+      where.score = buildBucketFilter(bucket);
     }
 
     // Search: phone blind index exact match vs partial name
@@ -291,7 +300,23 @@ export class LeadsService {
     user: Pick<User, 'id' | 'role' | 'brokerageId'>,
   ): Promise<LeadDetailDto> {
     const lead = await this.leadAccessService.findReadable(id, user);
-    return this.leadMapper.toDetailDto(lead);
+    const detail = this.leadMapper.toDetailDto(lead);
+    if (detail.scoring) {
+      detail.scoring.trend = await this.loadScoreTrend(lead.id);
+    }
+    return detail;
+  }
+
+  private async loadScoreTrend(leadId: string): Promise<ScoreTrendPointDto[]> {
+    const scores = await this.prisma.tenant.leadScore.findMany({
+      where: { leadId, score: { not: null } },
+      orderBy: [{ scoredAt: 'desc' }, { id: 'desc' }],
+      take: SCORE_TREND_LENGTH,
+      select: { score: true, scoredAt: true },
+    });
+    return scores
+      .map(({ score, scoredAt }) => ({ score: score!, scoredAt }))
+      .reverse();
   }
 
   /**

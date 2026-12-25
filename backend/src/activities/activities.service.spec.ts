@@ -46,7 +46,6 @@ describe('ActivitiesService (Unit)', () => {
 
     mockMessageAnalysisService = {
       createPending: jest.fn().mockResolvedValue(null),
-      analyzeActivity: jest.fn(),
     };
 
     mapper = new ActivityMapper();
@@ -128,10 +127,9 @@ describe('ActivitiesService (Unit)', () => {
       expect(result.callOutcome).toBe(CallOutcome.ANSWERED);
       expect(result.lead.status).toBe(LeadStatus.CONTACTED);
       expect(result.lead.lastContactedAt).toEqual(now);
-      expect(mockMessageAnalysisService.analyzeActivity).not.toHaveBeenCalled();
     });
 
-    it('creates INBOUND WHATSAPP without updating lastContactedAt or NEW status, and runs M1 after commit', async () => {
+    it('creates INBOUND WHATSAPP without updating lastContactedAt or NEW status, and queues the message for the next run', async () => {
       const mockLead = {
         id: 'lead-1',
         status: LeadStatus.NEW,
@@ -178,10 +176,9 @@ describe('ActivitiesService (Unit)', () => {
         return cb(tx);
       });
 
-      mockMessageAnalysisService.createPending.mockResolvedValue('ma-1');
-      mockMessageAnalysisService.analyzeActivity.mockResolvedValue({
+      mockMessageAnalysisService.createPending.mockResolvedValue({
         id: 'ma-1',
-        status: MessageAnalysisStatus.DONE,
+        status: MessageAnalysisStatus.PENDING,
         needsReview: false,
       });
 
@@ -208,13 +205,9 @@ describe('ActivitiesService (Unit)', () => {
           activityId: 'act-in-1',
         },
       );
-      expect(mockMessageAnalysisService.analyzeActivity).toHaveBeenCalledWith(
-        'brk-cairo-1',
-        'ma-1',
-      );
       expect(result.aiAnalysis).toEqual({
         id: 'ma-1',
-        status: MessageAnalysisStatus.DONE,
+        status: MessageAnalysisStatus.PENDING,
         needsReview: false,
       });
     });
@@ -274,7 +267,6 @@ describe('ActivitiesService (Unit)', () => {
 
       expect(result.id).toBe('act-in-2');
       expect(result.aiAnalysis).toBeNull();
-      expect(mockMessageAnalysisService.analyzeActivity).not.toHaveBeenCalled();
     });
 
     it('throws BadRequestException if completeFollowUpId does not exist or does not belong to lead', async () => {

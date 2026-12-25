@@ -45,6 +45,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         if (typeof resObj.code === 'string') {
           extras.code = resObj.code;
         }
+        if (typeof resObj.runId === 'string') {
+          extras.runId = resObj.runId;
+        }
         if (typeof resObj.total === 'number') {
           extras.total = resObj.total;
         }

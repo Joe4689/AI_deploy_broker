@@ -6,6 +6,7 @@ import {
   M1AnalyzeRequest,
   M1RejectedError,
   M1TransportError,
+  M1UnavailableError,
 } from './m1.types';
 
 @Injectable()
@@ -39,7 +40,7 @@ export class M1Client {
     requestId: string,
   ): Promise<M1AnalysisResult> {
     if (!this.baseUrl) {
-      throw new M1TransportError('transport', 'M1_URL is not configured');
+      throw new M1UnavailableError('m1_not_configured');
     }
 
     const headers: Record<string, string> = {
@@ -62,43 +63,22 @@ export class M1Client {
       if (isTimeoutError(error)) {
         throw new M1TransportError('timeout', 'M1 request timed out');
       }
-      const message = error instanceof Error ? error.message : String(error);
-      throw new M1TransportError('transport', `M1 request failed: ${message}`);
+      throw new M1UnavailableError('m1_unreachable');
     }
 
     if (!response.ok) {
-      // Free the connection: the error body is not used
-      await response.body?.cancel().catch(() => undefined);
+      throw await toM1Error(response);
     }
 
-    // 408 / 429 are temporary like 5xx: retry later instead of failing for good
-    if (
-      response.status >= 500 ||
-      response.status === 408 ||
-      response.status === 429
-    ) {
-      throw new M1TransportError(
-        'http_5xx',
-        `M1 returned HTTP ${response.status}`,
-      );
-    }
-
-    if (!response.ok) {
-      throw new M1RejectedError(
-        'http_4xx',
-        `M1 rejected request with HTTP ${response.status}`,
-      );
-    }
-
-    // Reading the body can still time out or drop: that is a transport failure (retryable)
+    // Reading the body can still time out or drop
     let raw: string;
     try {
       raw = await response.text();
     } catch (error: unknown) {
-      throw new M1TransportError(
-        isTimeoutError(error) ? 'timeout' : 'transport',
-        'M1 response body could not be read',
-      );
+      if (isTimeoutError(error)) {
+        throw new M1TransportError('timeout', 'M1 response timed out');
+      }
+      throw new M1UnavailableError('m1_unreachable');
     }
 
     let parsed: unknown;
@@ -110,6 +90,35 @@ export class M1Client {
 
     return validateM1Result(parsed);
   }
+}
+
+/** The error codes of ml/m1-fastapi/CONTEXT.md. */
+async function toM1Error(response: Response): Promise<Error> {
+  const { status } = response;
+  if (status === 503 || status === 429) {
+    const body: unknown = await response.json().catch(() => null);
+    const detail = (body as { detail?: unknown } | null)?.detail;
+    return new M1UnavailableError(
+      typeof detail === 'string' && /^provider_[a-z_]{1,40}$/.test(detail)
+        ? detail
+        : 'm1_busy',
+    );
+  }
+  // Free the connection: the error body is not used
+  await response.body?.cancel().catch(() => undefined);
+  if (status === 401 || status === 403) {
+    return new M1UnavailableError('m1_token_rejected');
+  }
+  if (status === 408 || status === 504) {
+    return new M1TransportError('timeout', `M1 returned HTTP ${status}`);
+  }
+  if (status >= 500) {
+    return new M1TransportError('http_5xx', `M1 returned HTTP ${status}`);
+  }
+  return new M1RejectedError(
+    'http_4xx',
+    `M1 rejected request with HTTP ${status}`,
+  );
 }
 
 function getErrorName(value: unknown): string | undefined {

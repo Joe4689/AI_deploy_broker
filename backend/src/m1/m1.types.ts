@@ -2,7 +2,6 @@ import { MessageAnalysisStatus } from '@prisma/client';
 
 export const M1_CONTEXT_LIMIT = 8;
 export const M1_MAX_ATTEMPTS = 3;
-export const M1_RETRY_AGE_MS = 60_000;
 // A claimed attempt untouched this long is abandoned (well past the 30 s max timeout)
 export const M1_STALE_CLAIM_MS = 5 * 60_000;
 export const SUGGESTION_CONFIDENCE_FLOOR = 0.8;
@@ -115,9 +114,30 @@ export interface AiAnalysisSummary {
   needsReview: boolean;
 }
 
-export type M1TransportErrorReason = 'transport' | 'timeout' | 'http_5xx';
+export type M1TransportErrorReason = 'timeout' | 'http_5xx';
 export type M1RejectedErrorReason = 'http_4xx' | 'invalid_response';
 
+/** M1 or its model provider is down for every message, so this is not the message's fault. */
+export class M1UnavailableError extends Error {
+  constructor(public readonly code: string) {
+    super(`M1 unavailable: ${code}`);
+    this.name = 'M1UnavailableError';
+  }
+
+  /** Trying again cannot help until someone changes a setting, a key or a credit limit. */
+  get needsFixing(): boolean {
+    return M1_CODES_TO_FIX.has(this.code);
+  }
+}
+
+const M1_CODES_TO_FIX: ReadonlySet<string> = new Set([
+  'm1_token_rejected',
+  'provider_key_rejected',
+  'provider_out_of_credit',
+  'provider_rejected_request',
+]);
+
+/** This message got no answer. It counts as one of its attempts. */
 export class M1TransportError extends Error {
   constructor(
     public readonly reason: M1TransportErrorReason,
