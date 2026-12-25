@@ -79,6 +79,39 @@ describe('validateM1Result', () => {
     expect(() => validateM1Result(badConfidence)).toThrow(M1RejectedError);
   });
 
+  it('accepts the new intents and slots', () => {
+    const sample = {
+      ...validContextMdSample(),
+      intents: ['not_interested'],
+      intent_scores: { not_interested: 0.9, buying_readiness: 0.1 },
+    };
+    sample.slots[0].name = 'project';
+    sample.slots[1].name = 'meeting_datetime';
+    expect(validateM1Result(sample)).toEqual(sample);
+  });
+
+  it('accepts a range, and rejects a malformed one', () => {
+    const withClean = (clean: unknown) => {
+      const sample = validContextMdSample();
+      (sample.slots[0] as { clean: unknown }).clean = clean;
+      return sample;
+    };
+    const range = withClean({ min: 3_000_000, max: 5_000_000 });
+    expect(validateM1Result(range)).toEqual(range);
+
+    for (const clean of [
+      {},
+      { min: 1 },
+      { min: 5, max: 3 },
+      { min: '3', max: '5' },
+      { min: 1, max: Number.POSITIVE_INFINITY },
+      { min: 1, max: 2, extra: 3 },
+      [1, 2],
+    ]) {
+      expect(() => validateM1Result(withClean(clean))).toThrow(M1RejectedError);
+    }
+  });
+
   it('throws M1RejectedError with reason invalid_response', () => {
     try {
       validateM1Result(null);

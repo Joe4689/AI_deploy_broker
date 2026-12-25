@@ -6,6 +6,7 @@ import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { ConfigService } from '@nestjs/config';
+import { LeadScoreState, ScoringTrigger } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 import { Pool } from 'pg';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -271,6 +272,99 @@ describe('Multi-Tenant Row-Level Security Isolation (Integration)', () => {
         });
         expect(txLeadB).toBeNull();
       });
+    });
+  });
+
+  it('(7) scoring runs and lead scores are isolated, consistent and removed with their lead', async () => {
+    const leadId = 'lead-scored-a';
+    const scoreOf = (runId: string, state: LeadScoreState, score: number | null) => ({
+      brokerageId: 'brk-tenant-a',
+      leadId,
+      runId,
+      state,
+      score,
+      contributions: [],
+      features: {},
+      rulesVersion: 'test',
+    });
+
+    const scoreId = await clsService.run(async () => {
+      clsService.set('brokerageId', 'brk-tenant-a');
+      const db = prismaService.tenant;
+      await db.lead.create({
+        data: {
+          id: leadId,
+          fullName: 'Scored Lead',
+          phoneEncrypted: 'v1:phone',
+          phoneHash: 'hash',
+          brokerageId: 'brk-tenant-a',
+        },
+      });
+      const newRun = () =>
+        db.scoringRun.create({
+          data: {
+            brokerageId: 'brk-tenant-a',
+            trigger: ScoringTrigger.MANUAL,
+            startedById: 'usr-broker-a',
+            assigneeIds: ['usr-broker-a'],
+          },
+        });
+      const first = await newRun();
+      const second = await newRun();
+
+      // The number must agree with the state
+      for (const [state, score] of [
+        [LeadScoreState.SCORED, null],
+        [LeadScoreState.SCORED, 101],
+        [LeadScoreState.DO_NOT_CONTACT, 5],
+        [LeadScoreState.NO_MESSAGES, 50],
+      ] as const) {
+        await expect(
+          db.leadScore.create({ data: scoreOf(first.id, state, score) }),
+        ).rejects.toThrow('lead_scores_score_matches_state');
+      }
+
+      const score = await db.leadScore.create({
+        data: scoreOf(first.id, LeadScoreState.SCORED, 68),
+      });
+      await db.leadScore.create({
+        data: scoreOf(second.id, LeadScoreState.NO_MESSAGES, null),
+      });
+      // One score per lead in a run
+      await expect(
+        db.leadScore.create({
+          data: scoreOf(first.id, LeadScoreState.SCORED, 70),
+        }),
+      ).rejects.toMatchObject({ code: 'P2002' });
+
+      await db.lead.update({
+        where: { id: leadId },
+        data: { currentScoreId: score.id, score: 68 },
+      });
+      return score.id;
+    });
+
+    await clsService.run(async () => {
+      clsService.set('brokerageId', 'brk-tenant-b');
+      const db = prismaService.tenant;
+      expect(await db.scoringRun.findMany()).toEqual([]);
+      expect(
+        await db.leadScore.findUnique({ where: { id: scoreId } }),
+      ).toBeNull();
+      await expect(
+        db.scoringRun.create({
+          data: { brokerageId: 'brk-tenant-a', trigger: ScoringTrigger.MANUAL },
+        }),
+      ).rejects.toThrow('row-level security');
+    });
+
+    await clsService.run(async () => {
+      clsService.set('brokerageId', 'brk-tenant-a');
+      const db = prismaService.tenant;
+      // The lead points at a score that is deleted with it
+      await db.lead.delete({ where: { id: leadId } });
+      expect(await db.leadScore.count()).toBe(0);
+      expect(await db.scoringRun.count()).toBe(2);
     });
   });
 });
