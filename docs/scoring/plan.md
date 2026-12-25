@@ -71,7 +71,7 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 | F8 | Models can be swapped by a setting | The same tests pass with each provider, with no change in the backend or web app |
 | F9 | A timer can start runs | With the interval set, a run starts with no press. With it empty, none does |
 | F10 | Nothing is written to a lead's profile without the broker | Suggestions still need **Apply** |
-| F11 | The points table is edited from the site | The next press scores every open lead with the new points, with no new model calls |
+| F11 | A team leader edits their team's points from the site | The next press scores that team's open leads with the new points, with no new model calls, and no other team changes |
 
 ### Non-functional
 
@@ -296,10 +296,14 @@ The tables above are the starting points. A settings page changes them ([ADR 7](
 - **What cannot:** the starting 50, the Hot and Warm limits, the 48 hours, and the special rules for
   `opt_out_or_complaint` and `wrong_number_or_invalid`. *Assumed*
 - **The sign decides fading.** Positive points fade and negative points stay, also after an edit.
-- **When it applies:** from the next press, to all open leads. Messages are not read again, so it costs nothing.
+- **When it applies:** from the next press, to the team's open leads. Messages are not read again, so it costs nothing.
 - **History:** each save is a new version with who and when. A score keeps the version it was made with, so an
   old score can always be explained. One button brings back the thesis points.
-- **Who:** team leaders edit one table for the whole company, and brokers can see it. *Open, milestone 3*
+- **Who:** each team leader edits the points for their own team. *Confirmed.* Brokers can see their team's
+  points but not change them. *Assumed*
+- **Which points a lead gets:** those of the team its broker is in when the run happens. A broker with no team
+  gets the thesis points. So the same chat can score differently in two teams, and scores are only compared
+  inside a team.
 
 ### Worked examples
 
@@ -366,7 +370,8 @@ erDiagram
     scoring_rules {
         string id PK
         string brokerageId FK
-        int version "1, 2, 3 per brokerage"
+        string teamId FK
+        int version "1, 2, 3 per team"
         json points
         string savedById FK
         datetime savedAt
@@ -377,8 +382,8 @@ erDiagram
   transaction, because the lead list already sorts by it.
 - `message_analyses` keeps its shape. Its intent and slot values only gain new names.
 - `lead_scores` is add-only. It is the history behind the trend and the training data for M2 V2.
-- `scoring_rules` is add-only too. The newest version is the one in use. With no row, the thesis points apply.
-- **Constraints:** one `lead_scores` row per run and lead, and one `scoring_rules` row per brokerage and
+- `scoring_rules` is add-only too. A team's newest version is the one in use. With no row, the thesis points apply.
+- **Constraints:** one `lead_scores` row per run and lead, and one `scoring_rules` row per team and
   version. All three new tables have `brokerageId`, a
   row-level security policy and grants, like every other table.
 - **Indexes:** `scoring_runs (brokerageId, status)`, `scoring_runs (brokerageId, startedAt)`,
@@ -400,8 +405,8 @@ the detailed reference.
 | `GET /scoring-runs/latest` | Broker, team leader | The newest run that covers the caller, or `null` |
 | `GET /scoring-runs/:id` | Anyone the run covers, or its starter | The run. `404` for everyone else |
 
-| `GET /scoring-rules` | Broker, team leader | The points in use, their version, who saved them and when, and the thesis points |
-| `PUT /scoring-rules` | Team leader | Saves a new version. `400` when a value is out of range, `409` when someone else saved first |
+| `GET /scoring-rules` | Broker, team leader | The points of the caller's team, their version, who saved them and when, and the thesis points |
+| `PUT /scoring-rules` | Team leader | Saves a new version for their team. `400` when a value is out of range, `409` when someone else saved first |
 
 | Error on `POST` | Code | Meaning |
 |---|---|---|
@@ -586,7 +591,7 @@ Each milestone is one pull request, shown to the owner before the next begins.
 - [ ] Runs: scope, overlap, progress, resume. Reading moves from logging to the press
 - [ ] A provider outage does not use up a message's 3 attempts
 - [ ] New fields on the lead endpoints
-- [ ] Points table saved per company, with versions and its endpoints
+- [ ] Points table saved per team, with versions and its endpoints
 
 **4. Screens and demo**
 - [ ] Button and progress on the leads and team leads pages. Scores, reasons and filters switched on
