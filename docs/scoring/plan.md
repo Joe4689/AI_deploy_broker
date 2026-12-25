@@ -1,6 +1,6 @@
 # Lead scoring: system design plan
 
-Date: 2026-12-25. Status: **waiting for the product owner's approval**. Nothing here is built yet.
+Date: 2026-12-25. Status: **approved by the product owner on 2026-12-25**. Nothing here is built yet.
 
 One press of **Score leads** reads the client messages that have not been read, then scores the
 leads from 0 to 100. A timer can start the same run later. This plan covers M1 (understanding
