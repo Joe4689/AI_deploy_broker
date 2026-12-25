@@ -15,7 +15,6 @@ uvicorn app.main:app --reload --port 8000
 - API docs: http://localhost:8000/docs
 - Health: `GET /healthz`
 - Analyze: `POST /v1/analyze`
-- WhatsApp adapter: `POST /v1/webhooks/whatsapp`
 - Tests: `pytest -q`
 
 Without `python3-venv`, create the environment with [uv](https://docs.astral.sh/uv/) instead:
@@ -26,8 +25,30 @@ Without `python3-venv`, create the environment with [uv](https://docs.astral.sh/
 Set `M1_API_TOKEN` to require header `X-Internal-Token: <token>` on every route except `/healthz`.
 The BrokerIQ backend sends it from its own `M1_API_TOKEN`. Leave it unset for local development.
 
-See [`CONTEXT.md`](CONTEXT.md) for the full integration contract, Node.js example, future AI feature pattern, production queue notes, and Jev rollout rules.
+See [`CONTEXT.md`](CONTEXT.md) for the full contract with the backend, and the
+[lead scoring plan](../../docs/scoring/plan.md) for what comes next.
 
-## Current implementation note
+## Settings
 
-The service runs with a deterministic local baseline provider so it works without downloading model weights or sending text to an external service. Replace that adapter with the trained MARBERTv2 implementation when the model artifact, calibration files, and dataset decisions are ready. Jev is an explicit integration seam and is disabled by default.
+| Setting | Available now | Default | Planned |
+|---|---|---|---|
+| `M1_INTENT_PROVIDER` | `keywords` | `keywords` | `jev`, `marbert` |
+| `M1_SLOT_PROVIDER` | `rules` | `rules` | `gpt`, `marbert` |
+
+Any other value stops the service at start, so a typo never changes the model silently.
+
+## What it does today
+
+`keywords` and `rules` are word lists and patterns, **not AI models**. They let the demo and the tests run
+with no key, and they miss anything phrased in a way they do not list. Every result names the provider that
+made it. Nothing is sent outside this process.
+
+## Code
+
+| File | What it holds |
+|---|---|
+| `app/schemas.py` | Request and response, the 24 intents and the 13 slots |
+| `app/text.py` | Cleaning, Arabizi detection, redaction |
+| `app/amounts.py` | Reading amounts such as "مليون ونص" and "3-5 million" |
+| `app/providers.py` | Intent and slot providers, and the settings that choose them |
+| `app/analysis.py` | One message in, one checked reading out |

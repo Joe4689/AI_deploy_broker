@@ -1,166 +1,82 @@
-# BrokerIQ M1 — Feature 1 Context
+# M1 contract and rules
 
-## What this repository is
+M1 is a stateless FastAPI service. It takes one client message with up to eight earlier ones and returns
+intents, details (slots), and whether it is sure enough to be used. The backend calls it, stores the result
+and decides what to do with it. How to run it is in the [README](README.md).
 
-This is a runnable FastAPI vertical slice for **Feature 1: message understanding**. It accepts one WhatsApp-style client message plus recent conversation context and returns a stable result envelope containing:
-
-- multi-label intents;
-- extracted slots/details;
-- calibrated-score-shaped intent scores;
-- deterministic validation and abstention;
-- provider/model/normalizer/calibration versions;
-- warnings and a trace ID.
-
-The implementation is deliberately small and dependency-light so the Node.js team can integrate against it immediately. The current local provider is a deterministic heuristic baseline, not a trained MARBERTv2 checkpoint. Replace `MarbertBaselineProvider` with the real model adapter without changing the HTTP contract.
-
-The design follows `BrokerIQ_M1_Guide_v3_Jev.pdf`: MARBERTv2 remains responsible for slots; an intent provider abstraction allows a future Jev provider; Jev is disabled by default and must only receive redacted text after privacy sign-off.
-
-## Run it
-
-```bash
-cd ml/m1-fastapi
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-```
-
-OpenAPI is available at `http://localhost:8000/docs`; health is `GET /healthz`.
-
-Run tests:
-
-```bash
-pytest -q
-```
-
-## API contract
-
-### `POST /v1/analyze`
-
-Request:
+## `POST /v1/analyze`
 
 ```json
 {
-  "event_id": "evt_123",
   "conversation_id": "conv_9001",
-  "message_id": "wamid.HBg...",
+  "message_id": "msg_123",
   "timestamp": "2026-10-15T10:22:00Z",
   "sender": "client",
-  "text": "طب ممكن ٢ مليون تقسيط؟",
-  "context": [
-    {"role": "broker", "text": "عندي فيلا في التجمع"}
-  ]
+  "text": "ميزانيتي من ٣ لـ ٥ مليون، ينفع تقسيط؟",
+  "context": [{ "role": "broker", "text": "عندي فيلا في التجمع" }],
+  "redact_terms": ["Mona Adel", "Karim"]
 }
 ```
 
-`text` is required. `context` is optional and should be ordered oldest-first. Keep the current message out of context. The service currently accepts up to eight context messages and normalizes both context and current text with the same versioned normalizer.
-
-Response shape:
+- `text` is required. `context` is oldest first, without the current message.
+- `redact_terms` is optional: up to 10 names to replace with `<NAME>` before any provider reads the text.
 
 ```json
 {
   "intents": ["price_inquiry", "financing"],
-  "intent_scores": {"price_inquiry": 0.78, "financing": 0.66, "other": 0.03},
+  "intent_scores": { "price_inquiry": 0.66, "financing": 0.66, "other": 0.03 },
   "slots": [
-    {"name": "total_price", "raw": "2 مليون", "clean": 2000000, "unit": "EGP", "confidence": 0.84, "source": "model+rule"},
-    {"name": "payment_type", "raw": "تقسيط", "clean": "installments", "unit": null, "confidence": 0.94, "source": "rule"}
+    { "name": "payment_type", "raw": "تقسيط", "clean": "installments", "unit": null, "confidence": 0.94, "source": "rule" },
+    { "name": "total_price", "raw": "3 ل 5 مليون", "clean": { "min": 3000000, "max": 5000000 }, "unit": "EGP", "confidence": 0.84, "source": "rule" }
   ],
   "abstained": false,
   "abstain_reason": null,
   "warnings": ["currency_assumed_EGP"],
-  "intent_provider": "marbert",
-  "intent_provider_version": "marbert-baseline-heuristic-1.0.0",
-  "calibration_version": "calibration-default-1.0.0",
-  "model_version": "marbert-baseline-heuristic-1.0.0",
-  "normalizer_version": "normalizer-1.0.0",
+  "intent_provider": "keywords",
+  "intent_provider_version": "keywords-2.0.0",
+  "calibration_version": "none",
+  "model_version": "rules-2.0.0",
+  "normalizer_version": "normalizer-2.0.0",
   "trace_id": "tr_abc123"
 }
 ```
 
-Do not treat `intent_scores` as a permission to write to the CRM. The backend must honor `abstained`. If true, create a human-review item and do not write structured CRM fields until confirmed. `other` is a valid intent and is not an abstention.
+- `intent_scores` holds every intent. It is shortened here.
+- `clean` is one value or a range. `raw` is the exact text, after cleaning.
+- `model_version` is the version of the slot provider.
+- `other` is a valid intent, not an abstention.
 
-Current intent enum: `price_inquiry`, `availability`, `viewing_request`, `property_search`, `negotiation`, `financing`, `location_question`, `follow_up`, `listing_forward`, `other`.
+| `abstain_reason` | Meaning |
+|---|---|
+| `no_intent_above_threshold` | Nothing was clear enough |
+| `constraint_violation` | The details contradict each other, such as a down payment above the price. See `warnings` |
+| `arabizi` | Arabic in Latin letters (*3ayez*). No provider was called |
 
-Current slot enum: `location`, `property_type`, `total_price`, `down_payment`, `monthly_installment`, `bedrooms`, `area_m2`, `currency`, `finishing`, `payment_type`, `delivery_date`.
+When `abstained` is true, a person reviews the message and nothing from it reaches the lead.
 
-### `POST /v1/webhooks/whatsapp`
+## Intents and slots
 
-This accepts the relevant subset of a Meta/WhatsApp payload and converts text messages into Feature 1 analyses. It is an adapter/demo path. Before production, verify `X-Hub-Signature-256` over the **raw request bytes**, persist an idempotent event, enqueue it, and return 202 before model work. The current example processes inline to keep the scaffold easy to run.
+The lists are in [`app/schemas.py`](app/schemas.py), and the backend keeps the same ones in
+`backend/src/m1/m1.types.ts`. Stored readings use these names: add new ones, never rename.
 
-## Node.js integration example
+## Order of work
 
-```ts
-const response = await fetch(`${FASTAPI_URL}/v1/analyze`, {
-  method: "POST",
-  headers: {
-    "content-type": "application/json",
-    "x-request-id": requestId,
-    ...(process.env.M1_API_TOKEN ? { "x-internal-token": process.env.M1_API_TOKEN } : {}),
-  },
-  body: JSON.stringify({
-    conversation_id: conversation.id,
-    message_id: whatsappMessage.id,
-    sender: "client",
-    text: whatsappMessage.text.body,
-    context: recentMessages.slice(-8).map(m => ({ role: m.sender === "client" ? "client" : "broker", text: m.text }))
-  })
-});
-if (!response.ok) throw new Error(`Feature 1 failed: ${response.status}`);
-const result = await response.json();
-if (result.abstained) {
-  await reviewQueue.create({ traceId: result.trace_id, reason: result.abstain_reason, result });
-} else {
-  await crm.applyFeature1Result({ idempotencyKey: messageId, result });
-}
-```
+1. **Clean:** Unicode forms, Arabic digits, vowel marks, stretched letters, invisible marks, emoji.
+2. **Arabizi check:** if it is Arabizi, stop here and abstain.
+3. **Redact:** links, emails, ID numbers, phones and `redact_terms`, in the message and its context.
+4. **Read:** the intent provider and the slot provider see only the redacted text.
+5. **Check:** intent thresholds, then contradictions between details.
 
-Use a timeout in Node.js, retry only transport failures, and pass through `trace_id` into logs. Do not retry a successful analysis as a new CRM write without the same idempotency key.
+## Adding a provider
 
-## Extension points for future features
+Implement `IntentProvider` or `SlotProvider` from [`app/providers.py`](app/providers.py) and add it to the
+list of settings there. An intent provider returns a score from 0 to 1 for each intent and brings its own
+thresholds, so nothing else changes.
 
-### Adding a new AI feature
+## Rules
 
-Create a new module under `app/features/<feature_name>/` and give it its own versioned request/response models. Keep Feature 1’s output immutable. A later feature should consume `AnalysisResult` or a stored, validated projection of it—not re-parse the original message independently.
-
-Recommended pattern:
-
-1. `Feature2Request` references `trace_id`, `conversation_id`, and the Feature 1 result.
-2. Feature 2 validates that Feature 1 did not abstain before using structured slots.
-3. Feature 2 emits its own `feature_version`, warnings, and trace ID.
-4. The orchestrator stores a link between the two results.
-5. Any external provider is hidden behind a protocol/interface and has explicit timeout, fallback, version pinning, and redaction behavior.
-
-### Replacing the local baseline
-
-Implement the `IntentProvider` protocol in `app/main.py` or move it to `app/providers/`. A real MARBERT adapter should return all ten intent keys, raw scores in `[0, 1]`, a pinned model version, latency, and optional warnings. Slots must still come from the local MARBERT pipeline.
-
-### Adding Jev safely
-
-Implement `JevProvider.predict()` using the pinned TypeSafe SDK. Send only `redact_pii(normalized_text)` and redacted context. Keep question wording as constants; never construct questions from client text. Start in shadow mode, persist comparison metrics, re-calibrate Jev per intent on the project calibration split, and switch to live only after the paired P2 benchmark supports it. A Jev timeout or invalid response should fall back to MARBERT with `jev_unavailable_fallback` or `jev_invalid_output`.
-
-### Database/queue integration
-
-The current scaffold is stateless. Production should add an Event table/queue with:
-
-- unique `message_id` for idempotency;
-- `received → processing → done/failed` status;
-- at-least-once delivery and bounded retries;
-- conversation ordering by message timestamp;
-- dead-letter/human-review records;
-- result storage keyed by `trace_id`.
-
-Postgres is the proposed durable queue from the guide. Redis Streams or a broker are valid alternatives if ordering and retry semantics are preserved.
-
-## Non-negotiable safety/quality rules
-
-- Never silently repair malformed provider probabilities; reject or fall back.
-- Never write a guessed result to CRM when `abstained=true`.
-- Preserve raw text only in access-controlled storage; do not put it in logs.
-- Redact phone numbers, emails, national-ID-like numbers, and names before external inference.
-- Keep model, provider, calibrator, and normalizer versions in every result.
-- Validate cross-decision constraints such as `down_payment < total_price`.
-- Add contract tests before changing field names or enum values.
-
-## What is intentionally open
-
-The guide leaves these for team sign-off: final thresholds and slot floors, required slots per intent, gazetteer granularity, default currency policy, context size, voice/image/OCR behavior, raw-text retention, Jev privacy/consent/budget, CRM schema, and production queue choice. Treat the current defaults as scaffolding, not benchmark results.
+- No silent fallback: a failed provider is an error, never another provider's answer.
+- Never write message text to logs.
+- Names in `redact_terms` are the only names removed. A third person's name in a chat is not caught, so real
+  chats need a stronger step before any hosted model reads them
+  ([decision 6](../../docs/adr/0006-demo-data-and-privacy.md)).
