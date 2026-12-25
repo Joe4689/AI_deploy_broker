@@ -10,3 +10,4 @@ Short records of decisions that are costly to reverse. To change one, add a new 
 | [4](0004-intent-and-slot-list.md) | 24 intents and 13 slots | Accepted by the owner, 2026-12-25 |
 | [5](0005-score-rules.md) | Points formula where interest fades and rejections stay | Accepted by the owner, 2026-12-25 |
 | [6](0006-demo-data-and-privacy.md) | Only invented chats go to outside models | Accepted by the owner, 2026-12-25 |
+| [7](0007-editable-points.md) | The points table is edited from the site | Asked for by the owner, 2026-12-25. Who may edit is open |
