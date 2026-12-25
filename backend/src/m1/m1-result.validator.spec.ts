@@ -1,0 +1,91 @@
+import { M1RejectedError } from './m1.types';
+import { validateM1Result } from './m1-result.validator';
+
+const validContextMdSample = () => ({
+  intents: ['price_inquiry', 'financing'],
+  intent_scores: { price_inquiry: 0.78, financing: 0.66, other: 0.03 },
+  slots: [
+    {
+      name: 'total_price',
+      raw: '2 مليون',
+      clean: 2000000,
+      unit: 'EGP',
+      confidence: 0.84,
+      source: 'model+rule',
+    },
+    {
+      name: 'payment_type',
+      raw: 'تقسيط',
+      clean: 'installments',
+      unit: null,
+      confidence: 0.94,
+      source: 'rule',
+    },
+  ],
+  abstained: false,
+  abstain_reason: null,
+  warnings: ['currency_assumed_EGP'],
+  intent_provider: 'marbert',
+  intent_provider_version: 'marbert-baseline-heuristic-1.0.0',
+  calibration_version: 'calibration-default-1.0.0',
+  model_version: 'marbert-baseline-heuristic-1.0.0',
+  normalizer_version: 'normalizer-1.0.0',
+  trace_id: 'tr_abc123',
+});
+
+describe('validateM1Result', () => {
+  it('accepts the valid sample from CONTEXT.md', () => {
+    const sample = validContextMdSample();
+    expect(validateM1Result(sample)).toEqual(sample);
+  });
+
+  it('rejects intent score > 1 (e.g. 1.2)', () => {
+    const sample = validContextMdSample();
+    sample.intent_scores.price_inquiry = 1.2;
+    expect(() => validateM1Result(sample)).toThrow(M1RejectedError);
+  });
+
+  it('rejects unknown intent in intents', () => {
+    const sample = validContextMdSample();
+    sample.intents.push('invented_intent');
+    expect(() => validateM1Result(sample)).toThrow(M1RejectedError);
+  });
+
+  it('rejects unknown intent key in intent_scores', () => {
+    const sample = validContextMdSample();
+    (sample.intent_scores as Record<string, number>).invented_intent = 0.5;
+    expect(() => validateM1Result(sample)).toThrow(M1RejectedError);
+  });
+
+  it('rejects missing trace_id', () => {
+    const sample = validContextMdSample() as Record<string, unknown>;
+    delete sample.trace_id;
+    expect(() => validateM1Result(sample)).toThrow(M1RejectedError);
+  });
+
+  it('rejects NaN score', () => {
+    const sample = validContextMdSample();
+    sample.intent_scores.price_inquiry = Number.NaN;
+    expect(() => validateM1Result(sample)).toThrow(M1RejectedError);
+  });
+
+  it('rejects unknown slot name and out-of-range slot confidence', () => {
+    const badSlotName = validContextMdSample();
+    badSlotName.slots[0].name = 'unknown_slot';
+    expect(() => validateM1Result(badSlotName)).toThrow(M1RejectedError);
+
+    const badConfidence = validContextMdSample();
+    badConfidence.slots[0].confidence = -0.1;
+    expect(() => validateM1Result(badConfidence)).toThrow(M1RejectedError);
+  });
+
+  it('throws M1RejectedError with reason invalid_response', () => {
+    try {
+      validateM1Result(null);
+      throw new Error('expected throw');
+    } catch (err) {
+      expect(err).toBeInstanceOf(M1RejectedError);
+      expect((err as M1RejectedError).reason).toBe('invalid_response');
+    }
+  });
+});

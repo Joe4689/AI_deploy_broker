@@ -1,0 +1,109 @@
+import { ms } from '../../logic/dates';
+import type { ConversationSummary, Lead, Message, Template } from '../../types';
+import type { AiSuggestionField, AiSuggestionItem, OutgoingMessage } from '../messages';
+import { leads } from './leads';
+import {
+  mapLead,
+  mapMessage,
+  type BackendActivityDto,
+  type BackendAiSuggestionDto,
+  type BackendLeadDto,
+} from './mappers';
+import { liveHttp } from './session';
+
+interface TimelineResponseDto {
+  items: BackendActivityDto[];
+  nextCursor: string | null;
+}
+
+const byTimeAsc = (a: Message, b: Message) => ms(a.sentAt) - ms(b.sentAt);
+
+function matchAnalysis(activity: BackendActivityDto, analyses: BackendAiSuggestionDto[]): BackendAiSuggestionDto | null {
+  const byId = analyses.find((a) => a.activityId && a.activityId === activity.id);
+  if (byId) return byId;
+  if (!activity.content) return null;
+  return analyses.find((a) => !a.activityId && a.messageExcerpt && activity.content?.startsWith(a.messageExcerpt)) ?? null;
+}
+
+export const messages = {
+  inbox: async (): Promise<ConversationSummary[]> => {
+    const myLeads = await leads.list();
+    const results = await Promise.all(
+      myLeads.slice(0, 30).map(async (lead): Promise<ConversationSummary | null> => {
+        const tl = await liveHttp
+          .get<TimelineResponseDto>(`/leads/${lead.id}/timeline`, { type: 'WHATSAPP', limit: 1 })
+          .catch(() => ({ items: [], nextCursor: null }));
+        const latest = tl.items[0];
+        if (!latest) return null;
+        return {
+          leadId: lead.id,
+          last: mapMessage(latest, lead.id),
+          unread: 0,
+          transcribing: false,
+        };
+      }),
+    );
+    return results.filter((r): r is ConversationSummary => r !== null).sort((a, b) => ms(b.last.sentAt) - ms(a.last.sentAt));
+  },
+
+  list: async (leadId: string): Promise<Message[]> => {
+    const [timeline, analyses] = await Promise.all([
+      liveHttp.get<TimelineResponseDto>(`/leads/${leadId}/timeline`, { type: 'WHATSAPP', limit: 50 }),
+      liveHttp.get<BackendAiSuggestionDto[]>(`/leads/${leadId}/ai-suggestions?includeResolved=true`).catch(() => [] as BackendAiSuggestionDto[]),
+    ]);
+    return timeline.items.map((a) => mapMessage(a, leadId, matchAnalysis(a, analyses))).sort(byTimeAsc);
+  },
+
+  markRead: async (): Promise<void> => Promise.resolve(),
+
+  send: async (leadId: string, outgoing: OutgoingMessage): Promise<Message> => {
+    const activity = await liveHttp.post<BackendActivityDto>(`/leads/${leadId}/activities`, {
+      type: 'WHATSAPP',
+      direction: 'OUTBOUND',
+      content: outgoing.body,
+    });
+    return mapMessage(activity, leadId);
+  },
+
+  logInbound: async (leadId: string, body: string): Promise<Message> => {
+    const activity = await liveHttp.post<BackendActivityDto>(`/leads/${leadId}/activities`, {
+      type: 'WHATSAPP',
+      direction: 'INBOUND',
+      content: body,
+    });
+    return mapMessage(activity, leadId);
+  },
+
+  aiSuggestions: async (leadId: string): Promise<AiSuggestionItem[]> => {
+    return liveHttp.get<BackendAiSuggestionDto[]>(`/leads/${leadId}/ai-suggestions`);
+  },
+
+  applyAiSuggestion: async (leadId: string, analysisId: string, fields: AiSuggestionField[]): Promise<Lead> => {
+    const updated = await liveHttp.post<BackendLeadDto>(`/leads/${leadId}/ai-suggestions/${analysisId}/apply`, { fields });
+    return mapLead(updated);
+  },
+
+  dismissAiSuggestion: async (leadId: string, analysisId: string): Promise<void> => {
+    await liveHttp.post(`/leads/${leadId}/ai-suggestions/${analysisId}/dismiss`, {});
+  },
+
+  retry: async (): Promise<Message> => {
+    throw new Error('Retry is not supported in live mode');
+  },
+
+  revertProfileUpdate: async (messageId: string): Promise<Message> => {
+    await liveHttp.post('/ai-feedback', { target: 'PROFILE_UPDATE', activityId: messageId, action: 'undo' });
+    return {
+      id: messageId,
+      leadId: '',
+      direction: 'in',
+      kind: 'system',
+      body: '',
+      sentAt: new Date().toISOString(),
+      status: 'sent',
+      read: true,
+    };
+  },
+
+  templates: async (): Promise<Template[]> => Promise.resolve([]),
+};

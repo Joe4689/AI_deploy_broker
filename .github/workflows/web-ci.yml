@@ -1,0 +1,35 @@
+name: Web CI
+
+on:
+  push:
+    paths:
+      - 'team-leader/**'
+      - '.github/workflows/web-ci.yml'
+  pull_request:
+    paths:
+      - 'team-leader/**'
+      - '.github/workflows/web-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  web-ci:
+    name: Web CI (team-leader app)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: team-leader
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: team-leader/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run check:hardcoded
+      - run: npm test
+      - run: npm run build

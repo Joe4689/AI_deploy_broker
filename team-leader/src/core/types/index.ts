@@ -1,0 +1,691 @@
+/**
+ * Shared data model. Used by the mock API today and the Node backend later.
+ * Dates are local ISO strings without a zone ("2026-11-29T11:07:00").
+ */
+
+export type Lang = 'en' | 'ar';
+export type Gender = 'male' | 'female';
+/** Text that exists in both languages (names, project names). Customer messages are never this. */
+export interface Localized {
+  en: string;
+  ar: string;
+}
+
+/* ------------------------------------------------------------------ AI */
+
+export type AIStatus = 'pending' | 'ready' | 'low_confidence' | 'unavailable';
+
+export type ReasonCode =
+  | 'asked_payment_plan'
+  | 'fast_replies'
+  | 'budget_fits_units'
+  | 'visit_booked_soon'
+  | 'opened_brochure'
+  | 'new_no_reply'
+  | 'waiting_on_you'
+  | 'no_reply_days'
+  | 'quiet_after_prices'
+  | 'referral_warm'
+  | 'asked_for_callback';
+
+export interface Reason {
+  code: ReasonCode;
+  /** Values for the reason sentence. Times are ISO strings, amounts are numbers. */
+  params?: Record<string, string | number>;
+}
+
+export interface AIResult<T> {
+  status: AIStatus;
+  value: T | null;
+  /** 0–1 */
+  confidence?: number;
+  reasons?: Reason[];
+  /** M1 provenance: the message the value was extracted from. */
+  sourceMessageId?: string;
+  modelVersion: string;
+}
+
+/* ------------------------------------------------------------------ Leads */
+
+export const STAGES = ['new', 'contacted', 'qualified', 'visit_booked', 'negotiating'] as const;
+export type StageKey = (typeof STAGES)[number];
+/** 1 = New … 5 = Negotiating */
+export type LeadStage = 1 | 2 | 3 | 4 | 5;
+export type LeadOutcome = 'open' | 'won' | 'lost';
+export type LeadSource = 'facebook' | 'portal' | 'referral' | 'whatsapp';
+export type Bucket = 'hot' | 'warm' | 'cold';
+export type WaitingOn = 'broker' | 'lead' | 'scheduled';
+
+export type NextActionKind =
+  | 'call_offer_visit'
+  | 'confirm_visit'
+  | 'call_after_brochure'
+  | 'first_call'
+  | 'send_units'
+  | 'follow_up'
+  | 're_engage'
+  | 'call';
+
+export interface NextAction {
+  kind: NextActionKind;
+  params?: Record<string, string | number>;
+}
+
+export interface LeadScore {
+  score: number;
+  bucket: Bucket;
+  /** Last 7 daily scores, oldest first. */
+  trend: number[];
+  nextAction: NextAction;
+}
+
+export type AreaKey =
+  | 'new_cairo'
+  | 'fifth_settlement'
+  | 'new_heliopolis'
+  | 'new_capital_road'
+  | 'sheikh_zayed'
+  | 'october'
+  | 'mostakbal';
+
+export type UnitType = 'apartment' | 'townhouse' | 'villa' | 'duplex';
+
+export type SlotKey = 'budget' | 'area' | 'unit' | 'payment' | 'delivery';
+
+export type SlotValue =
+  | { kind: 'budget'; min: number; max: number }
+  | { kind: 'area'; area: AreaKey }
+  | { kind: 'unit'; unitType: UnitType; bedrooms: number }
+  | { kind: 'payment'; plan: 'installments' | 'cash'; years?: number }
+  | { kind: 'delivery'; year: number };
+
+/** Why the lead is waiting, shown in the Leads table "Waiting since" column. */
+export type WaitingKind =
+  | 'replied'
+  | 'visit'
+  | 'opened_brochure'
+  | 'waiting_on_you'
+  | 'no_first_reply'
+  | 'no_reply'
+  | 'quiet_after_prices';
+
+export interface Lead {
+  id: string;
+  name: Localized;
+  gender: Gender;
+  /** E.164, for example "+201001234567". */
+  phone: string;
+  source: LeadSource;
+  projectId: string;
+  /** Budget from the ad form in EGP. */
+  budget: { min: number; max: number };
+  stage: LeadStage;
+  outcome: LeadOutcome;
+  score: AIResult<LeadScore>;
+  slots: Partial<Record<SlotKey, AIResult<SlotValue>>>;
+  createdAt: string;
+  /** Drives the WhatsApp 24 h reply window. */
+  lastInboundAt: string | null;
+  lastActivityAt: string;
+  waitingOn: WaitingOn;
+  waiting: { kind: WaitingKind; since: string };
+  /** Shown in Today's queue when true and not snoozed. */
+  needsYouToday: boolean;
+  snoozedUntil: string | null;
+  assignedTo: string;
+  /** "Free Thursday after 4" style availability picked up from a call note. */
+  availability: { weekday: number; afterHour: number; fromCallAt: string } | null;
+  notes: { id: string; text: string; createdAt: string }[];
+  /** Minutes until the broker's first reply; null = no reply yet. */
+  firstReplyMin?: number | null;
+  /** When the deal was won or lost. */
+  closedAt?: string;
+  /** Extra detail line for team views, e.g. "3 bedroom villa · cash or 5 year plan". */
+  summary?: Localized;
+}
+
+/* ------------------------------------------------------------------ Messages */
+
+export type MessageDirection = 'in' | 'out';
+export type MessageKind = 'text' | 'voice' | 'property' | 'template' | 'system';
+export type MessageStatus = 'sent' | 'delivered' | 'read' | 'failed';
+
+export type IntentCode =
+  | 'unit_interest'
+  | 'payment_plan_question'
+  | 'budget'
+  | 'visit_request'
+  | 'price_objection'
+  | 'delivery'
+  | 'price_inquiry'
+  | 'availability'
+  | 'viewing_request'
+  | 'property_search'
+  | 'negotiation'
+  | 'financing'
+  | 'location_question'
+  | 'follow_up'
+  | 'listing_forward'
+  | 'other';
+
+export interface Intent {
+  code: IntentCode;
+  /** The extracted slot this intent carries, if any. */
+  slot?: SlotValue;
+  confidence: number;
+}
+
+export interface Message {
+  id: string;
+  leadId: string;
+  direction: MessageDirection;
+  kind: MessageKind;
+  /** Exactly as written by the customer or broker. Never reformatted. */
+  body: string;
+  sentAt: string;
+  status: MessageStatus;
+  read: boolean;
+  intents?: AIResult<Intent[]>;
+  transcript?: AIResult<string>;
+  voice?: { durationSec: number; waveform: number[]; noisy?: boolean };
+  property?: { unitId: string };
+  template?: { templateId: string };
+  /** "Added to his profile" line. */
+  profileUpdate?: { slots: SlotKey[]; intents: IntentCode[]; reverted: boolean };
+}
+
+export interface ConversationSummary {
+  leadId: string;
+  last: Message;
+  unread: number;
+  transcribing: boolean;
+}
+
+export interface Template {
+  id: string;
+  name: Localized;
+  status: 'approved' | 'pending';
+  /** Egyptian Arabic body with {{name}}-style variables. */
+  body: string;
+}
+
+/* ------------------------------------------------------------------ Inventory and matching */
+
+export type Finishing = 'fully_finished' | 'semi_finished' | 'core_shell';
+
+export interface Project {
+  id: string;
+  name: Localized;
+  developer: Localized;
+  area: AreaKey;
+  /** Short location line, for example "New Cairo". */
+  location: Localized;
+  typesLabel: Localized;
+  unitTypes: UnitType[];
+  fromPrice: number;
+  /** null = ready to move. */
+  delivery: number | null;
+  plan: { downPct: number; years: number };
+}
+
+export interface Unit {
+  id: string;
+  projectId: string;
+  type: UnitType;
+  bedrooms: number;
+  areaSqm: number;
+  price: number;
+  delivery: number | null;
+  finishing: Finishing;
+  plan: { downPct: number; years: number };
+}
+
+export type ReactionKind = 'liked' | 'wrong_area' | 'wants_visit' | 'too_expensive';
+
+export interface Reaction {
+  kind: ReactionKind;
+  status: 'suggested' | 'confirmed';
+  source: 'ai' | 'broker';
+  at: string;
+  sourceMessageId?: string;
+}
+
+export type FailedFilter =
+  | { code: 'over_budget'; amount: number }
+  | { code: 'bedrooms'; have: number; want: number }
+  | { code: 'area'; have: AreaKey; want: AreaKey }
+  | { code: 'type'; have: UnitType; want: UnitType };
+
+export type MatchReason =
+  | { code: 'within_budget'; ok: true }
+  | { code: 'area'; area: AreaKey; ok: boolean }
+  | { code: 'bedrooms'; count: number; ok: boolean }
+  | { code: 'plan'; years: number; want: number; ok: boolean };
+
+export interface Match {
+  unit: Unit;
+  project: Project;
+  fit: AIResult<number>;
+  hardFilterPass: boolean;
+  failedFilters: FailedFilter[];
+  reasons: MatchReason[];
+  rawReasons?: string[];
+  /** Latest reaction the broker confirmed. */
+  reaction?: Reaction;
+  /** Reaction M1 inferred from a reply, waiting for one-tap confirmation. */
+  suggestion?: Reaction;
+  sentAt?: string;
+}
+
+export interface LeadMatches {
+  leadId: string;
+  matches: Match[];
+  excluded: Match[];
+  /** Reactions across all units, newest first. */
+  history: { unitId: string; reaction: Reaction }[];
+}
+
+export interface PropertyFilters {
+  q?: string;
+  budgetMin?: number;
+  budgetMax?: number;
+  area?: AreaKey;
+  unitType?: UnitType;
+  bedrooms?: number;
+  delivery?: number | 'ready';
+  sort?: 'match' | 'price' | 'delivery';
+  leadId?: string;
+}
+
+export interface ProjectResult {
+  project: Project;
+  fit: AIResult<number> | null;
+}
+
+export interface PropertySearch {
+  results: ProjectResult[];
+  total: number;
+  inventory: { projects: number; developers: number; updatedAt: string };
+}
+
+/* ------------------------------------------------------------------ Calls, visits, agenda */
+
+export type CallOutcome =
+  | 'interested'
+  | 'call_later'
+  | 'not_interested'
+  | 'no_answer'
+  | 'busy'
+  | 'wrong_number';
+
+export interface CallLogInput {
+  leadId: string;
+  startedAt: string;
+  durationSec: number;
+  direction: 'outgoing' | 'incoming';
+  outcome: CallOutcome;
+  notes: string;
+  nextFollowUp: { at: string; kind: 'visit' | 'call' } | null;
+  stageTo: LeadStage | null;
+}
+
+export interface CallLog extends CallLogInput {
+  id: string;
+}
+
+export type MeetingPoint = 'sales_office' | 'pick_up';
+
+export interface VisitInput {
+  leadId: string;
+  unitId: string;
+  startsAt: string;
+  meetingPoint: MeetingPoint;
+  sendConfirmation: boolean;
+  confirmationBody: string;
+  addToAgenda: boolean;
+}
+
+export interface Visit {
+  id: string;
+  leadId: string;
+  unitId: string;
+  startsAt: string;
+  meetingPoint: MeetingPoint;
+  status: 'booked' | 'suggested' | 'done';
+  /** Whether the customer confirmed the booked visit. */
+  confirmed?: boolean;
+}
+
+export type AgendaKind =
+  | 'call'
+  | 'call_back'
+  | 'first_call'
+  | 'follow_up'
+  | 'send_units'
+  | 'confirm_visit'
+  | 'visit'
+  | 'task';
+
+export type AgendaChannel = 'phone' | 'whatsapp' | 'visit' | 'task';
+
+export interface AgendaItem {
+  id: string;
+  kind: AgendaKind;
+  channel: AgendaChannel;
+  leadId: string | null;
+  /** Free text for custom tasks. */
+  title?: string;
+  context: Localized;
+  dueAt: string;
+  done: boolean;
+  doneAt: string | null;
+}
+
+export interface AgendaSuggestion {
+  id: string;
+  kind: 'call_before' | 'book_free_slot';
+  leadId: string;
+  params: Record<string, string | number>;
+}
+
+/* ------------------------------------------------------------------ Corrections (training signal) */
+
+export type CorrectionPayload =
+  | { target: 'intent'; messageId: string; intent: IntentCode; correctTo: IntentCode | null }
+  | { target: 'slot'; leadId: string; slot: SlotKey; value: SlotValue | null; previous: SlotValue | null }
+  | { target: 'profile_update'; messageId: string; action: 'wrong' | 'undo' }
+  | { target: 'score'; leadId: string; reason: 'too_high' | 'too_low' | 'wrong_next_step' }
+  | { target: 'suggestion'; leadId: string; action: 'done' | 'snooze' | 'skip'; reason?: string }
+  | { target: 'reaction'; leadId: string; unitId: string; reaction: ReactionKind; accepted: boolean };
+
+/* ------------------------------------------------------------------ Metrics */
+
+export interface TodaySummary {
+  asOf: string;
+  needsYou: number;
+  callsWaiting: { count: number; hot: number; oldestWaitMin: number };
+  firstReply: { youMin: number; teamMin: number };
+  visitsThisWeek: { count: number; next: { leadId: string; at: string } | null };
+  goingCold: { count: number; days: number };
+  pipeline: Record<StageKey, number>;
+  target: { done: number; total: number; teamDone: number; teamTotal: number; team: Localized; workingDaysLeft: number; endsAt: string };
+  coaching: { quietAfterPrices: number; followUpGapDays: number; followUpTargetDays: number };
+}
+
+export interface PerformanceMetrics {
+  asOf: string;
+  weekStart: string;
+  weekEnd: string;
+  firstReply: { youMin: number; teamMin: number; targetMin: number };
+  followUpGap: { youDays: number; targetDays: number };
+  stale: { count: number; days: number; leadIds: string[] };
+  newToVisit: { youDays: number; teamDays: number };
+  /** Average minutes per weekday, null on the weekend. Sunday first. */
+  firstReplyByDay: { date: string; minutes: number | null }[];
+  calls: { total: number; avgSec: number; reachedPct: number; byOutcome: { outcome: CallOutcome; count: number }[] };
+  tips: { quietNoVisit: { quiet: number; noVisit: number }; slowReplies: { count: number; afterHour: number }; stale: { leadIds: string[]; minDays: number; maxDays: number } };
+  deals: { done: number; total: number; recent: { id: string; name: Localized; projectId: string; closedAt: string; amount: number }[] };
+}
+
+/* ------------------------------------------------------------------ Copilot */
+
+export type CopilotScreen =
+  | 'today'
+  | 'leads'
+  | 'workspace'
+  | 'chats'
+  | 'agenda'
+  | 'properties'
+  | 'matches'
+  | 'performance'
+  | 'settings'
+  | 'team';
+
+export interface CopilotRequest {
+  text: string;
+  lang: Lang;
+  context: { screen: CopilotScreen; leadId?: string };
+}
+
+export type CopilotBlock =
+  | { type: 'text'; text: string }
+  | { type: 'leads'; rows: { leadId: string; line: string; action: 'draft' | 'open_chat' | 'call' }[] }
+  | { type: 'draft'; leadId: string; body: string; mode: 'free' | 'template'; templateId?: string }
+  | { type: 'units'; rows: { projectId: string; unitId: string; line: string }[] };
+
+export interface CopilotAnswer {
+  id: string;
+  blocks: CopilotBlock[];
+  sources: string | null;
+}
+
+/* ------------------------------------------------------------------ Settings and user */
+
+export type Numerals = 'latn' | 'arab';
+export type PriceStyle = 'short' | 'words';
+export type ThemePreference = 'light' | 'dark' | 'system';
+
+export interface UserSettings {
+  language: Lang;
+  numerals: Record<Lang, Numerals>;
+  priceStyle: Record<Lang, PriceStyle>;
+  theme: ThemePreference;
+  addressAs: Gender;
+  notifications: { hotLead: boolean; newLead: boolean; visitReminders: boolean; quietHours: boolean };
+}
+
+export interface WhatsAppStatus {
+  connected: boolean;
+  phone: string;
+  templates: Template[];
+}
+
+export type Role = 'broker' | 'team_leader';
+
+export interface CurrentUser {
+  id: string;
+  name: Localized;
+  gender: Gender;
+  role: Role;
+  title: Localized;
+  team: Localized;
+}
+
+export interface Notification {
+  id: string;
+  kind: 'hot_lead' | 'new_lead' | 'visit_reminder';
+  leadId: string;
+  at: string;
+  read: boolean;
+  params?: Record<string, string | number>;
+  title?: string;
+  body?: string;
+}
+
+/* ------------------------------------------------------------------ Team leader */
+
+export type BrokerLevel = 'senior' | 'broker' | 'junior' | 'team_leader';
+/** Workload / health status shown on Team today. */
+export type BrokerStatus = 'on_track' | 'at_capacity' | 'needs_coaching' | 'behind';
+/** Target pace status shown on Targets. */
+export type TargetStatus = 'ahead' | 'on_track' | 'at_risk' | 'behind';
+
+export interface Broker {
+  id: string;
+  name: Localized;
+  gender: Gender;
+  level: BrokerLevel;
+  isYou: boolean;
+  /** Active leads above this number stop automatic assignment. */
+  capacity: number;
+  phone: string;
+  joinedAt: string;
+  languages: Localized;
+  areas: Localized;
+  needsCoaching: boolean;
+}
+
+export interface BrokerStats {
+  brokerId: string;
+  active: number;
+  stale: number;
+  unreplied: number;
+  firstReplyMin: number;
+  q4Done: number;
+  q4Target: number;
+  projected: { min: number; max: number };
+  status: BrokerStatus;
+  visitsToDeals: { deals: number; visits: number };
+  week: { calls: number; replies: number; visits: number; notes: number };
+  pipeline: Record<StageKey, number>;
+  potential: number;
+}
+
+export interface BrokerRow {
+  broker: Broker;
+  stats: BrokerStats;
+}
+
+export type AttentionKind = 'hot_unreplied' | 'at_capacity' | 'stale_pattern' | 'visit_unconfirmed';
+
+export interface AttentionItem {
+  id: string;
+  kind: AttentionKind;
+  brokerId: string;
+  leadId?: string;
+  params: Record<string, string | number>;
+  nudgedAt?: string;
+}
+
+export interface TeamSummary {
+  asOf: string;
+  team: Localized;
+  brokerCount: number;
+  activeLeads: number;
+  hotWaiting: { count: number; longestMin: number; brokerId: string | null };
+  firstReply: { teamMin: number; targetMin: number };
+  q4: { done: number; total: number; workingDaysLeft: number; endsAt: string; weeklyNeeded: number };
+  stale: { count: number; days: number; topBrokerIds: string[]; topCount: number };
+  distribution: { auto: number; manual: number; skippedBrokerIds: string[] };
+  rules: number;
+  coachingQueue: { brokerId: string; kind: 'prices_before_visit' | 'slow_first_reply'; reviewId: string | null; oneOnOneAt: string | null }[];
+}
+
+export type TeamTab = 'all' | 'unreplied' | 'stale' | 'pool' | 'won';
+
+export interface TeamLeadQuery {
+  tab: TeamTab;
+  q?: string;
+  brokerId?: string;
+  bucket?: Bucket;
+  stage?: LeadStage;
+  source?: LeadSource;
+}
+
+export interface TeamLeadsResult {
+  rows: Lead[];
+  counts: Record<TeamTab, number>;
+}
+
+export type ReassignReason = 'no_first_reply' | 'workload' | 'area_expertise' | 'client_asked' | 'other';
+
+export interface ReassignInput {
+  leadIds: string[];
+  toBrokerId: string;
+  reason: ReassignReason;
+  sendHistory: boolean;
+  tellPrevious: boolean;
+  sendIntro: boolean;
+}
+
+export type SuggestionFact =
+  | { kind: 'deals_in_area'; count: number; projectId: string }
+  | { kind: 'first_reply'; minutes: number }
+  | { kind: 'load'; active: number; capacity: number }
+  | { kind: 'knows_area'; projectId: string };
+
+export interface BrokerSuggestion {
+  brokerId: string;
+  fit: number;
+  facts: SuggestionFact[];
+  overCapacity: boolean;
+}
+
+export interface CoachingComment {
+  id: string;
+  afterMessageId: string;
+  text: Localized;
+  at: string;
+}
+
+export interface CoachingFeedback {
+  rating: 'keep' | 'work_on';
+  message: string;
+  addToOneOnOne: boolean;
+  status: 'draft' | 'sent';
+  savedAt: string;
+}
+
+export interface CoachingReview {
+  id: string;
+  brokerId: string;
+  leadId: string;
+  reason: 'prices_before_visit' | 'slow_first_reply' | 'won_example';
+  status: 'to_review' | 'reviewed';
+  messages: Message[];
+  comments: CoachingComment[];
+  points: Localized[];
+  gapAfter?: { messageId: string; days: number };
+  feedback: CoachingFeedback | null;
+  /** Draft text prepared for the leader in both languages (before anything is saved). */
+  suggestedFeedback?: Localized;
+}
+
+export interface CoachingNote {
+  id: string;
+  brokerId: string;
+  at: string;
+  text: Localized;
+}
+
+export interface CopilotPattern {
+  brokerId: string;
+  confidence: number;
+  text: Localized;
+  evidence: { leadId: string; name: Localized; projectId: string }[];
+  reviewedAt: string | null;
+}
+
+export interface OneOnOne {
+  brokerId: string;
+  at: string;
+  durationMin: number;
+  agenda: { id: string; text: Localized; done: boolean }[];
+}
+
+export interface TargetRow {
+  brokerId: string;
+  target: number;
+  closed: number;
+  projected: { min: number; max: number };
+}
+
+export interface TargetSplit {
+  quarter: Localized;
+  start: string;
+  end: string;
+  teamTarget: number;
+  salesValue: number;
+  setBy: Localized;
+  rows: TargetRow[];
+  savedAt: string;
+}
+
+export interface BrokerDetail {
+  broker: Broker;
+  stats: BrokerStats;
+  team: { firstReplyMin: number; activeAvg: number; staleAvg: number; visitsToDeals: { deals: number; visits: number } };
+  pattern: CopilotPattern | null;
+  oneOnOne: OneOnOne | null;
+  notes: CoachingNote[];
+}

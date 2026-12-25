@@ -1,0 +1,255 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/readex-pro/wght.css';
+@import './theme.generated.css';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--surface-primary);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-body6);
+    line-height: var(--text-body6--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Focus ring: 2px outside ring in Surface/Inverted on every interactive element. */
+  :focus-visible {
+    outline: 2px solid var(--surface-inverted);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--surface-primary-selected);
+  }
+
+  dialog::backdrop {
+    background: var(--overlay-scrim);
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  bdi {
+    unicode-bidi: isolate;
+  }
+}
+
+@layer utilities {
+  /* Physical centering lives only here (see the "no left/right" rule). */
+  .center-x {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Dashed outline used for low-confidence AI chips. */
+  .border-dashed-ai {
+    border-style: dashed;
+  }
+}
+
+/* ------------------------------------------------------------------ Motion (section 6.1) */
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.shimmer {
+  background-image: linear-gradient(90deg, var(--surface-secondary-subtle) 0%, var(--surface-primary-hover) 50%, var(--surface-secondary-subtle) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+.shimmer-ai {
+  background-image: linear-gradient(90deg, var(--ai-surface-strong) 0%, var(--ai-border) 50%, var(--ai-surface-strong) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.anim-chip {
+  animation: rise-in 200ms var(--ease-brand) both;
+}
+
+@keyframes card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.anim-card-rise {
+  animation: card-rise 300ms var(--ease-brand) both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.anim-fade {
+  animation: fade-in 200ms var(--ease-brand) both;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes drawer-in-ltr {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes drawer-in-rtl {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes bell-swing {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20% {
+    transform: rotate(14deg);
+  }
+  40% {
+    transform: rotate(-10deg);
+  }
+  60% {
+    transform: rotate(6deg);
+  }
+  80% {
+    transform: rotate(-3deg);
+  }
+}
+
+.anim-bell {
+  animation: bell-swing 400ms var(--ease-brand) 1;
+  transform-origin: 50% 10%;
+}
+
+dialog.modal[open] {
+  animation: modal-in 200ms var(--ease-brand) both;
+}
+
+dialog.modal[open]::backdrop,
+dialog.drawer[open]::backdrop {
+  animation: fade-in 300ms var(--ease-brand) both;
+}
+
+dialog.drawer[open] {
+  animation: drawer-in-ltr 300ms var(--ease-brand) both;
+}
+
+:root[dir='rtl'] dialog.drawer[open] {
+  animation-name: drawer-in-rtl;
+}
+
+dialog.closing,
+dialog.closing::backdrop {
+  opacity: 0;
+  transition: opacity 200ms var(--ease-brand);
+}
+
+.toast-enter {
+  animation: toast-in 250ms var(--ease-brand) both;
+}
+
+/* Reduce motion: everything becomes a plain fade, shimmers stop. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .anim-chip,
+  .anim-card-rise,
+  dialog.modal[open],
+  dialog.drawer[open],
+  .toast-enter {
+    animation: fade-in 150ms linear both !important;
+  }
+
+  .anim-bell,
+  .shimmer,
+  .shimmer-ai {
+    animation: none !important;
+  }
+}
+
+:root[data-reduce-motion='true'] .anim-chip,
+:root[data-reduce-motion='true'] .anim-card-rise,
+:root[data-reduce-motion='true'] dialog.modal[open],
+:root[data-reduce-motion='true'] dialog.drawer[open],
+:root[data-reduce-motion='true'] .toast-enter {
+  animation: fade-in 150ms linear both !important;
+}

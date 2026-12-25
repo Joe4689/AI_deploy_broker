@@ -1,0 +1,312 @@
+import { PropertyType } from '@prisma/client';
+import { M1Slot } from './m1.types';
+import { mapSuggestions } from './suggestions.mapper';
+
+const makeSlot = (
+  overrides: Partial<M1Slot> & Pick<M1Slot, 'name' | 'clean'>,
+): M1Slot => ({
+  raw: String(overrides.clean ?? ''),
+  unit: null,
+  confidence: 0.9,
+  source: 'rule',
+  ...overrides,
+});
+
+const emptyLead = {
+  propertyType: null,
+  preferredAreas: [] as string[],
+  budgetMax: null,
+};
+
+describe('mapSuggestions', () => {
+  it('maps the CONTEXT.md example to villa / New Cairo / 2,000,000', () => {
+    const slots: M1Slot[] = [
+      makeSlot({
+        name: 'property_type',
+        raw: 'فيلا',
+        clean: 'villa',
+        confidence: 0.91,
+      }),
+      makeSlot({
+        name: 'location',
+        raw: 'التجمع',
+        clean: 'loc_new_cairo',
+        confidence: 0.89,
+      }),
+      makeSlot({
+        name: 'total_price',
+        raw: '2 مليون',
+        clean: 2_000_000,
+        unit: 'EGP',
+        confidence: 0.84,
+        source: 'model+rule',
+      }),
+      makeSlot({
+        name: 'payment_type',
+        raw: 'تقسيط',
+        clean: 'installments',
+        confidence: 0.94,
+      }),
+    ];
+
+    const result = mapSuggestions(slots, emptyLead);
+
+    expect(result.suggestions).toEqual([
+      {
+        field: 'propertyType',
+        value: PropertyType.VILLA,
+        label: 'property type',
+      },
+      {
+        field: 'preferredAreas',
+        value: 'New Cairo',
+        label: 'preferred area',
+      },
+      {
+        field: 'budgetMax',
+        value: 2_000_000,
+        label: 'budget (price mentioned)',
+      },
+    ]);
+    expect(result.details).toEqual([
+      {
+        name: 'payment_type',
+        value: 'installments',
+        unit: null,
+      },
+    ]);
+  });
+
+  it('maps apartment, duplex, townhouse and loc_tagamoa / loc_sheikh_zayed', () => {
+    const slots: M1Slot[] = [
+      makeSlot({ name: 'property_type', clean: 'duplex', confidence: 0.85 }),
+      makeSlot({ name: 'location', clean: 'loc_tagamoa', confidence: 0.85 }),
+      makeSlot({ name: 'location', clean: 'loc_new_cairo', confidence: 0.88 }),
+      makeSlot({
+        name: 'location',
+        clean: 'loc_sheikh_zayed',
+        confidence: 0.86,
+      }),
+    ];
+
+    const result = mapSuggestions(slots, emptyLead);
+    expect(result.suggestions).toEqual([
+      {
+        field: 'propertyType',
+        value: PropertyType.DUPLEX,
+        label: 'property type',
+      },
+      {
+        field: 'preferredAreas',
+        value: 'New Cairo',
+        label: 'preferred area',
+      },
+      {
+        field: 'preferredAreas',
+        value: 'Sheikh Zayed',
+        label: 'preferred area',
+      },
+    ]);
+
+    expect(
+      mapSuggestions(
+        [makeSlot({ name: 'property_type', clean: 'apartment' })],
+        emptyLead,
+      ).suggestions,
+    ).toEqual([
+      {
+        field: 'propertyType',
+        value: PropertyType.APARTMENT,
+        label: 'property type',
+      },
+    ]);
+
+    expect(
+      mapSuggestions(
+        [makeSlot({ name: 'property_type', clean: 'townhouse' })],
+        emptyLead,
+      ).suggestions,
+    ).toEqual([
+      {
+        field: 'propertyType',
+        value: PropertyType.TOWNHOUSE,
+        label: 'property type',
+      },
+    ]);
+  });
+
+  it('produces no budget suggestion when two different total_price values are present', () => {
+    const slots: M1Slot[] = [
+      makeSlot({
+        name: 'total_price',
+        clean: 2_000_000,
+        unit: 'EGP',
+        confidence: 0.9,
+      }),
+      makeSlot({
+        name: 'total_price',
+        clean: 3_500_000,
+        unit: 'EGP',
+        confidence: 0.88,
+      }),
+    ];
+
+    const result = mapSuggestions(slots, emptyLead);
+    expect(result.suggestions).toEqual([]);
+  });
+
+  it('produces a budget suggestion when the same total_price appears twice', () => {
+    const slots: M1Slot[] = [
+      makeSlot({
+        name: 'total_price',
+        clean: 2_000_000,
+        unit: 'EGP',
+        confidence: 0.9,
+      }),
+      makeSlot({
+        name: 'total_price',
+        clean: 2_000_000,
+        unit: 'EGP',
+        confidence: 0.85,
+      }),
+    ];
+
+    const result = mapSuggestions(slots, emptyLead);
+    expect(result.suggestions).toEqual([
+      {
+        field: 'budgetMax',
+        value: 2_000_000,
+        label: 'budget (price mentioned)',
+      },
+    ]);
+  });
+
+  it('produces no budget suggestion for tiny total_price like 3 (below 100,000)', () => {
+    const slots: M1Slot[] = [
+      makeSlot({
+        name: 'total_price',
+        clean: 3,
+        unit: 'EGP',
+        confidence: 0.92,
+      }),
+    ];
+
+    const result = mapSuggestions(slots, emptyLead);
+    expect(result.suggestions).toEqual([]);
+  });
+
+  it('ignores slots below the 0.8 confidence floor (e.g. 0.62)', () => {
+    const slots: M1Slot[] = [
+      makeSlot({ name: 'property_type', clean: 'villa', confidence: 0.62 }),
+      makeSlot({ name: 'location', clean: 'loc_new_cairo', confidence: 0.79 }),
+      makeSlot({
+        name: 'total_price',
+        clean: 2_500_000,
+        unit: 'EGP',
+        confidence: 0.62,
+      }),
+    ];
+
+    const result = mapSuggestions(slots, emptyLead);
+    expect(result.suggestions).toEqual([]);
+  });
+
+  it('omits suggestions equal to current lead propertyType or budgetMax', () => {
+    const slots: M1Slot[] = [
+      makeSlot({ name: 'property_type', clean: 'villa', confidence: 0.92 }),
+      makeSlot({
+        name: 'total_price',
+        clean: 2_000_000,
+        unit: 'EGP',
+        confidence: 0.9,
+      }),
+    ];
+
+    const result = mapSuggestions(slots, {
+      propertyType: PropertyType.VILLA,
+      preferredAreas: [],
+      budgetMax: 2_000_000,
+    });
+    expect(result.suggestions).toEqual([]);
+
+    const decimalResult = mapSuggestions(slots, {
+      propertyType: PropertyType.VILLA,
+      preferredAreas: [],
+      budgetMax: { toString: () => '2000000' },
+    });
+    expect(decimalResult.suggestions).toEqual([]);
+  });
+
+  it('omits area suggestion when already present in lead.preferredAreas', () => {
+    const slots: M1Slot[] = [
+      makeSlot({
+        name: 'location',
+        clean: 'loc_new_cairo',
+        confidence: 0.91,
+      }),
+      makeSlot({
+        name: 'location',
+        clean: 'loc_sheikh_zayed',
+        confidence: 0.9,
+      }),
+    ];
+
+    const result = mapSuggestions(slots, {
+      propertyType: null,
+      preferredAreas: ['New Cairo'],
+      budgetMax: null,
+    });
+    expect(result.suggestions).toEqual([
+      {
+        field: 'preferredAreas',
+        value: 'Sheikh Zayed',
+        label: 'preferred area',
+      },
+    ]);
+  });
+
+  it('produces no propertyType suggestion for studio', () => {
+    const slots: M1Slot[] = [
+      makeSlot({ name: 'property_type', clean: 'studio', confidence: 0.95 }),
+    ];
+
+    const result = mapSuggestions(slots, emptyLead);
+    expect(result.suggestions).toEqual([]);
+    expect(result.details).toEqual([]);
+  });
+
+  it('returns bedrooms and other informational slots as details only', () => {
+    const slots: M1Slot[] = [
+      makeSlot({ name: 'bedrooms', raw: '3 غرف', clean: 3, confidence: 0.9 }),
+      makeSlot({
+        name: 'down_payment',
+        raw: '500 الف',
+        clean: 500_000,
+        unit: 'EGP',
+        confidence: 0.88,
+      }),
+    ];
+
+    const result = mapSuggestions(slots, emptyLead);
+    expect(result.suggestions).toEqual([]);
+    expect(result.details).toEqual([
+      { name: 'bedrooms', value: 3, unit: null },
+      { name: 'down_payment', value: 500_000, unit: 'EGP' },
+    ]);
+  });
+
+  it('ignores M1 values that match Object.prototype keys instead of throwing', () => {
+    const slots: M1Slot[] = [
+      makeSlot({ name: 'location', clean: 'constructor' }),
+      makeSlot({ name: 'property_type', clean: 'toString' }),
+    ];
+    expect(mapSuggestions(slots, emptyLead).suggestions).toEqual([]);
+  });
+
+  it('gives no budget suggestion for a price in another currency', () => {
+    const slots: M1Slot[] = [
+      makeSlot({ name: 'total_price', clean: 2_000_000, unit: 'USD' }),
+    ];
+    expect(mapSuggestions(slots, emptyLead).suggestions).toEqual([]);
+  });
+});

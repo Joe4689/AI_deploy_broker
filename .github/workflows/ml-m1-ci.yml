@@ -1,0 +1,31 @@
+name: ML M1 CI
+
+on:
+  push:
+    paths:
+      - 'ml/m1-fastapi/**'
+      - '.github/workflows/ml-m1-ci.yml'
+  pull_request:
+    paths:
+      - 'ml/m1-fastapi/**'
+      - '.github/workflows/ml-m1-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  m1-tests:
+    name: M1 FastAPI tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml/m1-fastapi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: ml/m1-fastapi/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: pytest -q

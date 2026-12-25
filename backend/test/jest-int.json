@@ -1,0 +1,33 @@
+{
+  "moduleFileExtensions": [
+    "js",
+    "json",
+    "ts"
+  ],
+  "rootDir": ".",
+  "testEnvironment": "node",
+  "testRegex": ".*\\.int-spec\\.ts$",
+  "testTimeout": 120000,
+  "extensionsToTreatAsEsm": [
+    ".ts"
+  ],
+  "moduleNameMapper": {
+    "^@nestjs/throttler$": "<rootDir>/stubs/throttler.stub.ts"
+  },
+  "transform": {
+    "^.+\\.ts$": [
+      "ts-jest",
+      {
+        "useESM": true,
+        "tsconfig": {
+          "module": "ESNext",
+          "moduleResolution": "bundler"
+        }
+      }
+    ]
+  },
+  "setupFiles": [
+    "<rootDir>/setup-test-env.ts"
+  ],
+  "maxWorkers": 2
+}
