@@ -473,7 +473,8 @@ Both lists gain `bucket=HOT|WARM|COLD`, and `GET /team/leads` also gains `sortBy
 labelling prompt. An intent passes at 0.70. At most two are kept, following the labelling rules: rejections
 first, then the most likely. `other` is dropped when anything else passes. `listing_forward` is not asked.
 
-**GPT** gets the project's slot prompt and must answer in a fixed JSON format. M1 then checks that every
+**GPT** gets the project's slot prompt (`Slot_extraction_Prompt.txt`, with its examples and descriptions) plus a
+few rules added after testing, and must answer in a fixed JSON format. M1 then checks that every
 span is really in the message and recalculates amounts by rule. A slot's `confidence` states which checks
 it passed. It is not a probability.
 

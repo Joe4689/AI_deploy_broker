@@ -108,7 +108,8 @@ describe('live mappers', () => {
     expect(lead.budget).toEqual({ min: 6_000_000, max: 7_500_000 });
     expect(lead.score.status).toBe('unavailable');
     expect(lead.slots.area?.value).toEqual({ kind: 'area', area: 'fifth_settlement' });
-    expect(lead.slots.unit?.value).toEqual({ kind: 'unit', unitType: 'villa', bedrooms: 3 });
+    expect(lead.slots.unit?.value).toEqual({ kind: 'unit', unitType: 'villa', exactType: 'villa' });
+    expect(lead.chatDetails).toBeUndefined();
     expect(lead.slots.budget?.value).toEqual({ kind: 'budget', min: 6_000_000, max: 7_500_000 });
     expect(lead.waiting.kind).toBe('no_first_reply');
   });
@@ -130,6 +131,20 @@ describe('live mappers', () => {
     createdAt: '2026-12-01T07:55:00.000Z',
     campaign: null,
     ...patch,
+  });
+
+  it('keeps what the client said in the chat, with the period of an installment', () => {
+    const detail = { unit: 'EGP', confidence: 0.9, needsReview: false, at: '2026-12-25T10:00:00.000Z', activityId: 'act-1' };
+    const { chatDetails } = mapLead(
+      lead({ chatDetails: [{ ...detail, name: 'monthly_installment', value: 90_000, period: 'quarterly', raw: '90 ألف' }] }),
+    );
+    expect(chatDetails).toEqual([
+      expect.objectContaining({ name: 'monthly_installment', value: 90_000, period: 'quarterly', words: '90 ألف', messageId: 'act-1' }),
+    ]);
+  });
+
+  it('keeps the exact type of a unit the filters do not know', () => {
+    expect(mapLead(lead({ propertyType: 'TWIN_HOUSE' })).slots.unit?.value).toMatchObject({ exactType: 'twin_house' });
   });
   const scoring = (patch: Partial<BackendLeadScoringDto>): BackendLeadScoringDto => ({
     state: 'SCORED',

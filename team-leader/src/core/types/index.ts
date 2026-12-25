@@ -108,9 +108,58 @@ export type SlotKey = 'budget' | 'area' | 'unit' | 'payment' | 'delivery';
 export type SlotValue =
   | { kind: 'budget'; min: number; max: number }
   | { kind: 'area'; area: AreaKey }
-  | { kind: 'unit'; unitType: UnitType; bedrooms: number }
+  /** Without bedrooms when the profile does not hold them. `exactType` is the type before it was fitted into UnitType. */
+  | { kind: 'unit'; unitType: UnitType; exactType?: PropertyKind; bedrooms?: number }
   | { kind: 'payment'; plan: 'installments' | 'cash'; years?: number }
   | { kind: 'delivery'; year: number };
+
+export type PropertyKind =
+  | 'apartment'
+  | 'studio'
+  | 'duplex'
+  | 'penthouse'
+  | 'standalone_villa'
+  | 'twin_house'
+  | 'townhouse'
+  | 'villa'
+  | 'chalet'
+  | 'clinic'
+  | 'office'
+  | 'retail';
+
+/** The details M1 finds in a message, by their M1 names. */
+export type ChatDetailName =
+  | 'location'
+  | 'project'
+  | 'property_type'
+  | 'total_price'
+  | 'down_payment'
+  | 'monthly_installment'
+  | 'bedrooms'
+  | 'area_m2'
+  | 'currency'
+  | 'finishing'
+  | 'payment_type'
+  | 'delivery_date'
+  | 'meeting_datetime';
+
+export type InstallmentPeriod = 'monthly' | 'quarterly' | 'semi_annual' | 'yearly';
+
+/** Something the client said in the chat, from the newest message that mentions it. */
+export interface ChatDetail {
+  name: ChatDetailName;
+  value: string | number | { min: number; max: number };
+  /** A currency code, "m2" or "%". */
+  unit: string | null;
+  period?: InstallmentPeriod;
+  /** The client's own words. */
+  words: string;
+  confidence: number;
+  /** M1 was not sure about the whole message. */
+  needsReview: boolean;
+  at: string;
+  messageId: string;
+}
 
 /** Why the lead is waiting, shown in the Leads table "Waiting since" column. */
 export type WaitingKind =
@@ -136,6 +185,8 @@ export interface Lead {
   outcome: LeadOutcome;
   score: LeadScoreResult;
   slots: Partial<Record<SlotKey, AIResult<SlotValue>>>;
+  /** Only on a lead opened by itself, not in lists. */
+  chatDetails?: ChatDetail[];
   createdAt: string;
   /** Drives the WhatsApp 24 h reply window. */
   lastInboundAt: string | null;

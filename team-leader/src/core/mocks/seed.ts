@@ -235,6 +235,10 @@ export const mariamLeads: Lead[] = [
         delivery: slot({ kind: 'delivery', year: 2028 }, 0.58, 'm-ahmed-3'),
       },
     }),
+    chatDetails: [
+      { name: 'project', value: 'Mountain View iCity', unit: null, words: 'ماونتن فيو آي سيتي', confidence: 0.9, needsReview: false, at: d(0, 10, 42), messageId: 'm-ahmed-1' },
+      { name: 'bedrooms', value: 3, unit: null, words: '٣ أوض', confidence: 0.96, needsReview: false, at: d(0, 10, 42), messageId: 'm-ahmed-1' },
+    ],
     notes: [{ id: 'note-ahmed-1', text: 'Prefers a ground or first floor. Works in Nasr City, so New Cairo is close.', createdAt: d(-5, 13, 0) }],
   },
   lead({

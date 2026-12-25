@@ -12,10 +12,13 @@ import type {
   Bucket,
   CallLog,
   CallOutcome,
+  ChatDetail,
+  ChatDetailName,
   CoachingReview,
   CurrentUser,
   FailedFilter,
   Finishing,
+  InstallmentPeriod,
   Intent,
   IntentCode,
   Lead,
@@ -30,6 +33,7 @@ import type {
   Notification,
   OneOnOne,
   Project,
+  PropertyKind,
   ReactionKind,
   Reason,
   ReasonCode,
@@ -80,6 +84,18 @@ export interface BackendLeadScoringDto {
   trend?: { score: number; scoredAt: string }[];
 }
 
+export interface BackendChatDetailDto {
+  name: ChatDetailName;
+  value: string | number | boolean | { min: number; max: number };
+  unit: string | null;
+  period?: InstallmentPeriod;
+  raw: string;
+  confidence: number;
+  needsReview: boolean;
+  at: string;
+  activityId: string;
+}
+
 export interface BackendLeadDto {
   id: string;
   fullName: string;
@@ -106,6 +122,8 @@ export interface BackendLeadDto {
   assignedTo?: { id: string; fullName: string } | null;
   assignee?: { id: string; fullName: string } | null;
   stuckReasons?: string[];
+  /** Only in GET /leads/:id. */
+  chatDetails?: BackendChatDetailDto[];
 }
 
 export interface BackendActivityDto {
@@ -423,6 +441,18 @@ const PROPERTY_TYPE_TO_UNIT: Record<string, UnitType> = {
   DUPLEX: 'duplex',
 };
 
+const PROPERTY_TYPE_TO_KIND: Record<string, PropertyKind> = {
+  APARTMENT: 'apartment',
+  VILLA: 'villa',
+  TOWNHOUSE: 'townhouse',
+  TWIN_HOUSE: 'twin_house',
+  DUPLEX: 'duplex',
+  PENTHOUSE: 'penthouse',
+  CHALET: 'chalet',
+  OFFICE: 'office',
+  RETAIL: 'retail',
+};
+
 const UNIT_TO_PROPERTY_TYPE: Record<UnitType, BackendPropertyType> = {
   apartment: 'APARTMENT',
   villa: 'VILLA',
@@ -518,6 +548,10 @@ export function mapScore(dto: BackendLeadScoringDto | null | undefined): LeadSco
   };
 }
 
+function mapChatDetail({ raw, activityId, at, value, ...detail }: BackendChatDetailDto): ChatDetail {
+  return { ...detail, value: typeof value === 'boolean' ? raw : value, words: raw, at: normalizeIso(at), messageId: activityId };
+}
+
 export function mapLead(dto: BackendLeadDto, notesList?: { id: string; text: string; createdAt: string }[]): Lead {
   const budgetMin = toNumber(dto.budgetMin);
   const budgetMax = toNumber(dto.budgetMax);
@@ -543,7 +577,8 @@ export function mapLead(dto: BackendLeadDto, notesList?: { id: string; text: str
   if (dto.propertyType) {
     slots.unit = {
       status: 'ready',
-      value: { kind: 'unit', unitType: toUnitType(dto.propertyType), bedrooms: 3 },
+      // The profile has no bedrooms: they are only in the chat details
+      value: { kind: 'unit', unitType: toUnitType(dto.propertyType), exactType: PROPERTY_TYPE_TO_KIND[dto.propertyType] },
       confidence: 1,
       modelVersion: 'crm',
     };
@@ -583,6 +618,7 @@ export function mapLead(dto: BackendLeadDto, notesList?: { id: string; text: str
     outcome,
     score: mapScore(dto.scoring),
     slots,
+    chatDetails: dto.chatDetails?.map(mapChatDetail),
     createdAt,
     lastInboundAt: clientWroteAt ?? contactedAt,
     lastActivityAt,

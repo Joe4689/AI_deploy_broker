@@ -2,7 +2,8 @@ import type { Formatter } from '@/core/format';
 import { isolate, ltr } from '@/core/format';
 import { parse } from '@/core/logic/dates';
 import { stageKey } from '@/core/logic/leads';
-import type { AgendaItem, FailedFilter, Intent, Lang, Lead, NextAction, Project, Reason, SlotKey, SlotValue } from '@/core/types';
+import { toAreaKey } from '@/core/api';
+import type { AgendaItem, ChatDetail, ChatDetailName, FailedFilter, Intent, Lang, Lead, NextAction, Project, Reason, SlotKey, SlotValue } from '@/core/types';
 import type { TFn } from '../i18n/LocaleProvider';
 
 /** Turns model output (codes + params) into sentences. Shared by every screen so wording agrees. */
@@ -86,8 +87,10 @@ export function slotValueText(ctx: DescribeCtx, value: SlotValue): string {
       return isolate(ctx.fmt.priceRange(value.min, value.max));
     case 'area':
       return ctx.t(`area.${value.area}`);
-    case 'unit':
-      return ctx.t('slot.unitValue', { type: ctx.t(`unitType.${value.unitType}`), beds: ctx.fmt.number(value.bedrooms) });
+    case 'unit': {
+      const type = ctx.t(`propertyKind.${value.exactType ?? value.unitType}`);
+      return value.bedrooms === undefined ? type : ctx.t('slot.unitValue', { type, beds: ctx.fmt.number(value.bedrooms) });
+    }
     case 'payment':
       return ctx.t(`slot.${value.plan}`);
     case 'delivery':
@@ -97,13 +100,61 @@ export function slotValueText(ctx: DescribeCtx, value: SlotValue): string {
 
 export function intentLabel(ctx: DescribeCtx, intent: Pick<Intent, 'code' | 'slot'>): string {
   let value = '';
-  if (intent.slot?.kind === 'unit') value = ctx.t('intent.unitValue', { beds: ctx.fmt.number(intent.slot.bedrooms), type: ctx.t(`unitType.${intent.slot.unitType}`).toLowerCase() });
+  if (intent.slot?.kind === 'unit' && intent.slot.bedrooms !== undefined) value = ctx.t('intent.unitValue', { beds: ctx.fmt.number(intent.slot.bedrooms), type: ctx.t(`unitType.${intent.slot.unitType}`).toLowerCase() });
   else if (intent.slot?.kind === 'budget') value = isolate(ctx.fmt.priceRange(intent.slot.min, intent.slot.max));
   else if (intent.slot?.kind === 'delivery') value = ctx.fmt.year(intent.slot.year);
   return ctx.t(`intent.${intent.code}`, { value });
 }
 
 export const SLOT_ORDER: SlotKey[] = ['budget', 'area', 'unit', 'payment', 'delivery'];
+
+/** The chat detail that says the same thing as a slot of the profile. */
+export const SLOT_DETAIL: Record<SlotKey, ChatDetailName> = {
+  budget: 'total_price',
+  area: 'location',
+  unit: 'property_type',
+  payment: 'payment_type',
+  delivery: 'delivery_date',
+};
+
+/** The details that have no slot of their own, in the order the broker sees them. */
+export const MORE_DETAILS = ['project', 'bedrooms', 'area_m2', 'finishing', 'down_payment', 'monthly_installment', 'currency', 'meeting_datetime'] as const satisfies ChatDetailName[];
+
+function money(ctx: DescribeCtx, amount: number, currency: string | null): string {
+  // The short form rounds, so it is only for amounts it shows exactly
+  const isExact = amount % (amount >= 1_000_000 ? 100_000 : 1_000) === 0;
+  if ((currency ?? 'EGP') === 'EGP' && isExact) return ctx.fmt.price(amount);
+  return `${ctx.fmt.number(amount)} ${currency ?? 'EGP'}`;
+}
+
+function dateText(ctx: DescribeCtx, value: string): string {
+  if (/^\d{4}$/.test(value)) return ctx.fmt.year(Number(value));
+  if (/^\d{4}-\d{2}$/.test(value)) return ctx.fmt.monthYear(parse(`${value}-01T00:00`));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return ctx.fmt.longDate(parse(`${value}T00:00`));
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) {
+    const date = parse(value);
+    return `${ctx.fmt.weekdayDayMonth(date)} · ${ctx.fmt.time(date)}`;
+  }
+  return value;
+}
+
+export function chatDetailText(ctx: DescribeCtx, { name, value, unit, period }: ChatDetail): string {
+  if (typeof value === 'string') {
+    const area = name === 'location' ? toAreaKey(value) : null;
+    if (area) return ctx.t(`area.${area}`);
+    if (name === 'property_type') return ctx.t(`propertyKind.${value}`);
+    if (name === 'finishing' || name === 'payment_type') return ctx.t(`chatDetail.${name}.${value}`);
+    if (name === 'delivery_date' && value === 'immediate') return ctx.t('chatDetail.immediate');
+    return name === 'delivery_date' || name === 'meeting_datetime' ? dateText(ctx, value) : value;
+  }
+  const one = (n: number) => {
+    if (unit === '%') return ctx.fmt.percent(n / 100);
+    if (name === 'area_m2') return ctx.fmt.area(n);
+    return name === 'bedrooms' ? ctx.fmt.number(n) : money(ctx, n, unit);
+  };
+  const text = typeof value === 'number' ? one(value) : `${one(value.min)} – ${one(value.max)}`;
+  return period ? ctx.t(`chatDetail.period.${period}`, { amount: isolate(text) }) : isolate(text);
+}
 
 export function failedText(ctx: DescribeCtx, f: FailedFilter): string {
   if (f.code === 'over_budget') return ctx.t('failed.over_budget', { amount: ctx.fmt.price(f.amount) });
