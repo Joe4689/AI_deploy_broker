@@ -1,17 +1,18 @@
-import { BuildingsIcon, ChatCircleIcon, CheckCircleIcon, MicrophoneIcon, PhoneIcon, SparkleIcon, TagIcon, BedIcon, KeyIcon, WarningCircleIcon, WhatsappLogoIcon } from '@phosphor-icons/react';
+import { BuildingsIcon, ChatCircleIcon, MicrophoneIcon, PhoneIcon, SparkleIcon, TagIcon, BedIcon, KeyIcon, WarningCircleIcon, WhatsappLogoIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '@/core/api';
+import { isolate } from '@/core/format';
 import { parse } from '@/core/logic/dates';
-import type { AIResult, AreaKey, Lead, Match, SlotKey, SlotValue, UnitType } from '@/core/types';
+import type { AIResult, AreaKey, Bucket, ChatDetail, ChatDetailName, Lead, Match, SlotKey, SlotValue, UnitType } from '@/core/types';
 import { useOverlays } from '../../app/OverlayProvider';
-import { AIChip, Confidence, LeadScoreBadge, ScorePaused } from '../../components/ai/AI';
+import { AIChip, Confidence, LeadScoreBadge, ScoreNoteCard, ScoreReasons } from '../../components/ai/AI';
 import { Bidi } from '../../components/primitives/Bidi';
 import { Icon } from '../../components/primitives/Icon';
 import { Text } from '../../components/primitives/Text';
 import { Fact, Facts } from '../../components/lead/Lead';
 import { Button } from '../../components/ui/Button';
-import { Card, ErrorState, Skeleton } from '../../components/ui/Display';
+import { Card, ErrorState, Skeleton, Tag } from '../../components/ui/Display';
 import { Input, Select } from '../../components/ui/Field';
 import { SegmentedControl } from '../../components/ui/Controls';
 import { MenuItem, Popover } from '../../components/ui/Popover';
@@ -21,21 +22,49 @@ import { useCountUp } from '../../hooks/misc';
 import { invalidate } from '../../hooks/useResource';
 import { pron, useLocale, useT } from '../../i18n/LocaleProvider';
 import { cn } from '../../lib/cn';
-import { failedText, nextActionDay, reasonText, SLOT_ORDER, slotValueText, type DescribeCtx } from '../../lib/describe';
+import { chatDetailText, failedText, MORE_DETAILS, nextActionDay, SLOT_DETAIL, SLOT_ORDER, slotValueText, type DescribeCtx } from '../../lib/describe';
 import { useDescribe } from '../../lib/useDescribe';
 
-const AREAS: AreaKey[] = ['new_cairo', 'fifth_settlement', 'new_heliopolis', 'new_capital_road', 'sheikh_zayed', 'october', 'mostakbal'];
-const TYPES: UnitType[] = ['apartment', 'townhouse', 'villa', 'duplex'];
+const AREAS: AreaKey[] = [
+  'new_cairo',
+  'fifth_settlement',
+  'mostakbal',
+  'madinaty',
+  'el_shorouk',
+  'new_heliopolis',
+  'heliopolis',
+  'maadi',
+  'new_capital_road',
+  'new_capital',
+  'sheikh_zayed',
+  'new_zayed',
+  'october',
+  'october_gardens',
+  'north_coast',
+  'new_alamein',
+  'ras_el_hekma',
+  'sidi_abdelrahman',
+  'dabaa',
+  'ain_sokhna',
+  'el_gouna',
+];
+const TYPES: UnitType[] = ['apartment', 'studio', 'duplex', 'penthouse', 'townhouse', 'twin_house', 'villa', 'chalet', 'office', 'retail', 'clinic', 'fnb', 'other'];
 
 /* ------------------------------------------------------------------ Score card */
 
 const animated = new Set<string>();
 
-function TrendBars({ trend, label }: { trend: number[]; label: string }) {
+const trendClass: Record<Bucket, { last: string; earlier: string }> = {
+  hot: { last: 'bg-lead-hot', earlier: 'bg-lead-hot-subtle' },
+  warm: { last: 'bg-lead-warm', earlier: 'bg-lead-warm-subtle' },
+  cold: { last: 'bg-lead-cold', earlier: 'bg-lead-cold-subtle' },
+};
+
+function TrendBars({ trend, bucket, label }: { trend: number[]; bucket: Bucket; label: string }) {
   return (
     <span role="img" aria-label={label} className="flex h-400 items-end gap-25">
       {trend.map((v, i) => (
-        <span key={i} className={cn('w-75 rounded-2', i === trend.length - 1 ? 'bg-lead-hot' : 'bg-lead-hot-subtle')} style={{ height: `${Math.max(8, v)}%` }} />
+        <span key={i} className={cn('w-75 rounded-2', trendClass[bucket][i === trend.length - 1 ? 'last' : 'earlier'])} style={{ height: `${Math.max(8, v)}%` }} />
       ))}
     </span>
   );
@@ -51,17 +80,17 @@ export function ScoreCard({ lead }: { lead: Lead }) {
   const shown = useCountUp(value?.score ?? null, first);
   if (value && first) animated.add(lead.id);
 
-  if (lead.score.status === 'unavailable' || !value) {
+  if (lead.score.note || !value) {
     return (
-      <Card aria-label={t('score.paused')}>
-        <ScorePaused />
+      <Card aria-label={t(lead.score.note ? `score.note.${lead.score.note}.title` : 'score.paused')}>
+        <ScoreNoteCard score={lead.score} />
       </Card>
     );
   }
-  const trendFrom = value.trend.find((v) => v > 0) ?? value.trend[0] ?? 0;
+  const trendFrom = value.trend[0] ?? value.score;
   const diff = value.score - trendFrom;
   const trendKey = diff > 0 ? 'score.trendUp' : diff < 0 ? 'score.trendDown' : 'score.trendFlat';
-  const day = nextActionDay(ctx, value.nextAction);
+  const day = value.nextAction ? nextActionDay(ctx, value.nextAction) : '';
 
   return (
     <Card aria-label={t('score.aria', { score: ctx.fmt.number(value.score), bucket: t(`bucket.${value.bucket}`) })} className="flex flex-col gap-200">
@@ -77,38 +106,41 @@ export function ScoreCard({ lead }: { lead: Lead }) {
             {t('score.outOf', { max: ctx.fmt.number(100) })}
           </Text>
         </div>
-        <div className="flex flex-col items-end gap-50">
-          <TrendBars trend={value.trend} label={t('score.trendAria')} />
-          <Text variant="caption5" tone="tertiary">
-            {t(trendKey, { from: ctx.fmt.number(trendFrom), days: ctx.fmt.count(7, 'day') })}
-          </Text>
-        </div>
+        {value.trend.length > 1 ? (
+          <div className="flex flex-col items-end gap-50">
+            <TrendBars trend={value.trend} bucket={value.bucket} label={t('score.trendAria', { n: ctx.fmt.number(value.trend.length) })} />
+            <Text variant="caption5" tone="tertiary">
+              {t(trendKey, { from: ctx.fmt.number(trendFrom), n: ctx.fmt.number(value.trend.length) })}
+            </Text>
+          </div>
+        ) : null}
       </div>
       <hr className="border-border-primary" />
       <div className="flex flex-col gap-100">
         <Text as="h3" variant="title4">
-          {t('today.nextUp.whyNow')}
+          {t('score.topReasons')}
         </Text>
-        <ul className="flex flex-col gap-100">
-          {(lead.score.reasons ?? []).slice(0, 3).map((r) => (
-            <li key={r.code} className="flex items-start gap-75">
-              <Icon icon={CheckCircleIcon} size={16} tone="success" className="mt-25" />
-              <Text variant="body6">{reasonText(ctx, r)}</Text>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="flex flex-col gap-75">
-        <span className="inline-flex items-center gap-50">
-          <Icon icon={SparkleIcon} size={14} tone="ai" weight="fill" />
-          <Text variant="caption3" tone="ai">
-            {t('ai.suggested')}
+        {lead.score.reasons?.length ? (
+          <ScoreReasons reasons={lead.score.reasons} className="text-body6" />
+        ) : (
+          <Text variant="body6" tone="secondary">
+            {t('score.noReasons')}
           </Text>
-        </span>
-        <Button variant="primary" icon={PhoneIcon} full onClick={() => startCall(lead.id, lead.phone)}>
-          {day ? t('nextAction.primary', { day }) : t(`nextAction.button.${value.nextAction.kind}`)}
-        </Button>
+        )}
       </div>
+      {value.nextAction ? (
+        <div className="flex flex-col gap-75">
+          <span className="inline-flex items-center gap-50">
+            <Icon icon={SparkleIcon} size={14} tone="ai" weight="fill" />
+            <Text variant="caption3" tone="ai">
+              {t('ai.suggested')}
+            </Text>
+          </span>
+          <Button variant="primary" icon={PhoneIcon} full onClick={() => startCall(lead.id, lead.phone)}>
+            {day ? t('nextAction.primary', { day }) : t(`nextAction.button.${value.nextAction.kind}`)}
+          </Button>
+        </div>
+      ) : null}
       <Popover
         role="menu"
         label={t('score.notRightTitle')}
@@ -119,7 +151,7 @@ export function ScoreCard({ lead }: { lead: Lead }) {
         )}
       >
         {(close) =>
-          (['too_high', 'too_low', 'wrong_next_step'] as const).map((reason) => (
+          (['too_high', 'too_low', ...(value.nextAction ? (['wrong_next_step'] as const) : [])] as const).map((reason) => (
             <MenuItem
               key={reason}
               onSelect={() => {
@@ -138,14 +170,15 @@ export function ScoreCard({ lead }: { lead: Lead }) {
 
 /* ------------------------------------------------------------------ Slots ("What he's looking for") */
 
-function SlotEditor({ slot, value, onSave, onCancel }: { slot: SlotKey; value: SlotValue | null; onSave: (v: SlotValue) => void; onCancel: () => void }) {
+/** `withBedrooms` is false when the profile has nowhere to keep them. */
+function SlotEditor({ slot, value, withBedrooms, onSave, onCancel }: { slot: SlotKey; value: SlotValue | null; withBedrooms: boolean; onSave: (v: SlotValue) => void; onCancel: () => void }) {
   const t = useT();
   const { fmt } = useLocale();
   const [min, setMin] = useState(value?.kind === 'budget' ? String(value.min / 1_000_000) : '');
   const [max, setMax] = useState(value?.kind === 'budget' ? String(value.max / 1_000_000) : '');
   const [area, setArea] = useState<AreaKey>(value?.kind === 'area' ? value.area : 'new_cairo');
   const [type, setType] = useState<UnitType>(value?.kind === 'unit' ? value.unitType : 'apartment');
-  const [beds, setBeds] = useState(value?.kind === 'unit' ? String(value.bedrooms) : '3');
+  const [beds, setBeds] = useState(value?.kind === 'unit' && value.bedrooms ? String(value.bedrooms) : '3');
   const [plan, setPlan] = useState<'installments' | 'cash'>(value?.kind === 'payment' ? value.plan : 'installments');
   const [year, setYear] = useState(value?.kind === 'delivery' ? String(value.year) : '2028');
   const build = (): SlotValue | null => {
@@ -155,7 +188,7 @@ function SlotEditor({ slot, value, onSave, onCancel }: { slot: SlotKey; value: S
       return a > 0 ? { kind: 'budget', min: a, max: Math.max(a, b) } : null;
     }
     if (slot === 'area') return { kind: 'area', area };
-    if (slot === 'unit') return { kind: 'unit', unitType: type, bedrooms: Number(beds) || 1 };
+    if (slot === 'unit') return { kind: 'unit', unitType: type, ...(withBedrooms ? { bedrooms: Number(beds) || 1 } : {}) };
     if (slot === 'payment') return { kind: 'payment', plan, years: value?.kind === 'payment' ? value.years : undefined };
     return { kind: 'delivery', year: Number(year) };
   };
@@ -186,14 +219,22 @@ function SlotEditor({ slot, value, onSave, onCancel }: { slot: SlotKey; value: S
           <Select label={t('slot.unit')} value={type} onChange={(e) => setType(e.target.value as UnitType)} fieldClassName="flex-1">
             {TYPES.map((x) => (
               <option key={x} value={x}>
-                {t(`unitType.${x}`)}
+                {t(`propertyKind.${x}`)}
               </option>
             ))}
           </Select>
-          <Input label={t('slot.bedrooms')} inputMode="numeric" value={beds} onChange={(e) => setBeds(e.target.value.replace(/\D/g, ''))} fieldClassName="w-label-col" />
+          {withBedrooms ? <Input label={t('slot.bedrooms')} inputMode="numeric" value={beds} onChange={(e) => setBeds(e.target.value.replace(/\D/g, ''))} fieldClassName="w-label-col" /> : null}
         </div>
       ) : slot === 'payment' ? (
-        <SegmentedControl label={t('slot.payment')} value={plan} onChange={setPlan} options={[{ value: 'installments', label: t('slot.installments') }, { value: 'cash', label: t('slot.cash') }]} />
+        <SegmentedControl
+          label={t('slot.payment')}
+          value={plan}
+          onChange={setPlan}
+          options={[
+            { value: 'installments', label: t('slot.installments') },
+            { value: 'cash', label: t('slot.cash') },
+          ]}
+        />
       ) : (
         <Select label={t('slot.year')} value={year} onChange={(e) => setYear(e.target.value)}>
           {[2026, 2027, 2028, 2029, 2030].map((y) => (
@@ -218,6 +259,61 @@ function SlotEditor({ slot, value, onSave, onCancel }: { slot: SlotKey; value: S
   );
 }
 
+/** The live profile only holds a budget, an area and a type. The other details stay in the chat. */
+const isLiveProfile = (lead: Lead) => lead.chatDetails !== undefined && !lead.slots.payment && !lead.slots.delivery;
+
+/** What the client said, in their own words. `inChat` puts it under the value of the profile. */
+function ChatValue({ detail, inChat, ctx }: { detail: ChatDetail; inChat?: boolean; ctx: DescribeCtx }) {
+  const t = useT();
+  const value = chatDetailText(ctx, detail);
+  return (
+    <span className="flex max-w-full flex-col items-end gap-25 text-end">
+      {detail.needsReview ? (
+        <AIChip label={t('ai.pleaseConfirm', { value })} confidence="low" animate={false} />
+      ) : inChat ? (
+        <Text variant="caption4" tone="secondary">
+          {t('slot.inChat', { value })}
+        </Text>
+      ) : (
+        <Text variant="body4">
+          <Bidi>{value}</Bidi>
+        </Text>
+      )}
+      <span className="flex items-center gap-50">
+        <Text variant="caption5" tone="tertiary">
+          {t('chatDetail.source', { words: isolate(detail.words), when: ctx.fmt.relative(parse(detail.at), ctx.now) })}
+        </Text>
+        <Confidence value={detail.confidence} />
+      </span>
+      {detail.extractionKind === 'explicit' ? null : <Tag tone="ai">{t(`chatDetail.kind.${detail.extractionKind}`)}</Tag>}
+    </span>
+  );
+}
+
+const said = (lead: Lead, name: ChatDetailName) => lead.chatDetails?.filter((detail) => detail.name === name) ?? [];
+
+/** A detail that is only in the chat, so there is nothing to edit. */
+function ChatDetailRow({ lead, name, label, ctx }: { lead: Lead; name: ChatDetailName; label: string; ctx: DescribeCtx }) {
+  const t = useT();
+  const details = said(lead, name);
+  return (
+    <li className="flex items-start gap-100 py-100">
+      <Text variant="body6" tone="secondary" className="shrink-0">
+        {label}
+      </Text>
+      <span className="flex min-w-0 flex-1 flex-col items-end gap-75">
+        {details.length ? (
+          details.map((detail) => <ChatValue key={`${detail.messageId}-${detail.words}`} detail={detail} ctx={ctx} />)
+        ) : (
+          <Text variant="caption4" tone="tertiary">
+            {t('slot.notGiven')}
+          </Text>
+        )}
+      </span>
+    </li>
+  );
+}
+
 function SlotRow({ lead, slot, result, ctx }: { lead: Lead; slot: SlotKey; result: AIResult<SlotValue> | undefined; ctx: DescribeCtx }) {
   const t = useT();
   const toast = useToast();
@@ -226,6 +322,7 @@ function SlotRow({ lead, slot, result, ctx }: { lead: Lead; slot: SlotKey; resul
   const source = result?.sourceMessageId ? messages.data?.find((m) => m.id === result.sourceMessageId) : undefined;
   const low = result?.status === 'low_confidence';
   const label = t(`slot.${slot}`);
+  const inChat = said(lead, SLOT_DETAIL[slot]);
 
   const save = (value: SlotValue) => {
     void api.leads.updateSlot(lead.id, slot, value).then(() => {
@@ -238,39 +335,49 @@ function SlotRow({ lead, slot, result, ctx }: { lead: Lead; slot: SlotKey; resul
   return (
     <li className="flex flex-col gap-75 py-100">
       <div className="flex items-start gap-100">
-        <Text variant="body6" tone="secondary" className="flex-1">
+        <Text variant="body6" tone="secondary" className="shrink-0">
           {label}
         </Text>
-        {editing ? null : result?.value ? (
-          low ? (
-            <button type="button" onClick={() => setEditing(true)} aria-label={t('slot.edit', { slot: label })} className="rounded-full">
-              <AIChip label={t('ai.pleaseConfirm', { value: slotValueText(ctx, result.value) })} confidence="low" animate={false} />
-            </button>
-          ) : (
-            <span className="flex flex-col items-end gap-25">
-              <button type="button" onClick={() => setEditing(true)} aria-label={`${t('slot.edit', { slot: label })}: ${slotValueText(ctx, result.value)}`} className="rounded-4 text-end hover:underline">
-                <Text variant="body4">
-                  <Bidi>{slotValueText(ctx, result.value)}</Bidi>
-                </Text>
+        <span className="flex min-w-0 flex-1 flex-col items-end gap-75">
+          {editing ? null : result?.value ? (
+            low ? (
+              <button type="button" onClick={() => setEditing(true)} aria-label={t('slot.edit', { slot: label })} className="rounded-full">
+                <AIChip label={t('ai.pleaseConfirm', { value: slotValueText(ctx, result.value) })} confidence="low" animate={false} />
               </button>
-              <span className="flex items-center gap-50">
-                {source ? (
-                  <Text variant="caption5" tone="tertiary" className="inline-flex items-center gap-25">
-                    <Icon icon={source.kind === 'voice' ? MicrophoneIcon : ChatCircleIcon} size={14} tone="subtle" label={source.kind === 'voice' ? t('slot.fromVoice', { time: ctx.fmt.time(parse(source.sentAt)) }) : t('slot.fromText', { time: ctx.fmt.time(parse(source.sentAt)) })} />
-                    {ctx.fmt.time(parse(source.sentAt))}
+            ) : (
+              <span className="flex flex-col items-end gap-25">
+                <button type="button" onClick={() => setEditing(true)} aria-label={`${t('slot.edit', { slot: label })}: ${slotValueText(ctx, result.value)}`} className="rounded-4 text-end hover:underline">
+                  <Text variant="body4">
+                    <Bidi>{slotValueText(ctx, result.value)}</Bidi>
                   </Text>
-                ) : null}
-                {result.confidence !== undefined ? <Confidence value={result.confidence} /> : null}
+                </button>
+                <span className="flex items-center gap-50">
+                  {source ? (
+                    <Text variant="caption5" tone="tertiary" className="inline-flex items-center gap-25">
+                      <Icon
+                        icon={source.kind === 'voice' ? MicrophoneIcon : ChatCircleIcon}
+                        size={14}
+                        tone="subtle"
+                        label={source.kind === 'voice' ? t('slot.fromVoice', { time: ctx.fmt.time(parse(source.sentAt)) }) : t('slot.fromText', { time: ctx.fmt.time(parse(source.sentAt)) })}
+                      />
+                      {ctx.fmt.time(parse(source.sentAt))}
+                    </Text>
+                  ) : null}
+                  {result.confidence !== undefined ? <Confidence value={result.confidence} /> : null}
+                </span>
               </span>
-            </span>
-          )
-        ) : (
-          <button type="button" onClick={() => setEditing(true)} className="rounded-4 text-caption4 text-text-link hover:underline">
-            {t('slot.notGiven')}
-          </button>
-        )}
+            )
+          ) : (
+            <button type="button" onClick={() => setEditing(true)} aria-label={inChat.length ? t('slot.edit', { slot: label }) : undefined} className="rounded-4 text-caption4 text-text-link hover:underline">
+              {t(inChat.length ? 'slot.notInProfile' : 'slot.notGiven')}
+            </button>
+          )}
+          {inChat.map((detail) => (
+            <ChatValue key={`${detail.messageId}-${detail.words}`} detail={detail} inChat ctx={ctx} />
+          ))}
+        </span>
       </div>
-      {editing ? <SlotEditor slot={slot} value={result?.value ?? null} onSave={save} onCancel={() => setEditing(false)} /> : null}
+      {editing ? <SlotEditor slot={slot} value={result?.value ?? null} withBedrooms={!isLiveProfile(lead)} onSave={save} onCancel={() => setEditing(false)} /> : null}
     </li>
   );
 }
@@ -278,6 +385,9 @@ function SlotRow({ lead, slot, result, ctx }: { lead: Lead; slot: SlotKey; resul
 export function SlotsCard({ lead }: { lead: Lead }) {
   const t = useT();
   const ctx = useDescribe();
+  const [showsMore, setShowsMore] = useState(false);
+  const given = MORE_DETAILS.filter((name) => said(lead, name).length > 0);
+  const missing = MORE_DETAILS.filter((name) => !given.includes(name));
   return (
     <Card aria-labelledby="slots-title" className="flex flex-col gap-100">
       <div className="flex items-center gap-75">
@@ -292,16 +402,27 @@ export function SlotsCard({ lead }: { lead: Lead }) {
         </span>
       </div>
       <ul className="flex flex-col divide-y divide-border-primary">
-        {SLOT_ORDER.map((slot) => (
-          <SlotRow key={slot} lead={lead} slot={slot} result={lead.slots[slot]} ctx={ctx} />
+        {SLOT_ORDER.map((slot) =>
+          isLiveProfile(lead) && (slot === 'payment' || slot === 'delivery') ? (
+            <ChatDetailRow key={slot} lead={lead} name={SLOT_DETAIL[slot]} label={t(`slot.${slot}`)} ctx={ctx} />
+          ) : (
+            <SlotRow key={slot} lead={lead} slot={slot} result={lead.slots[slot]} ctx={ctx} />
+          ),
+        )}
+        {[...given, ...(showsMore ? missing : [])].map((name) => (
+          <ChatDetailRow key={name} lead={lead} name={name} label={t(`chatDetail.label.${name}`)} ctx={ctx} />
         ))}
       </ul>
+      {missing.length ? (
+        <button type="button" aria-expanded={showsMore} onClick={() => setShowsMore(!showsMore)} className="w-fit rounded-4 text-button-sm text-text-link hover:underline">
+          {t(showsMore ? 'slot.seeLess' : 'slot.seeMore')}
+        </button>
+      ) : null}
     </Card>
   );
 }
 
 /* ------------------------------------------------------------------ Matching units */
-
 
 export function MatchPct({ match }: { match: Match }) {
   const t = useT();
@@ -411,4 +532,3 @@ export function AIPanel({ lead }: { lead: Lead }) {
     </div>
   );
 }
-

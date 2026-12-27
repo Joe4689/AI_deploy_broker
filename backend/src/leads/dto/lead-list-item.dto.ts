@@ -79,6 +79,13 @@ export class LeadListItemDto {
   @ApiPropertyOptional({
     type: Date,
     nullable: true,
+    description: 'When the client last wrote (ISO 8601)',
+  })
+  lastClientMessageAt!: Date | null;
+
+  @ApiPropertyOptional({
+    type: Date,
+    nullable: true,
     description: 'Assignment timestamp (ISO 8601)',
   })
   assignedAt!: Date | null;

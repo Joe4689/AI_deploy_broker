@@ -1,5 +1,5 @@
 import { M1RejectedError } from './m1.types';
-import { validateM1Result } from './m1-result.validator';
+import { validateM1Result, validateTagMatch } from './m1-result.validator';
 
 const validContextMdSample = () => ({
   intents: ['price_inquiry', 'financing'],
@@ -112,6 +112,47 @@ describe('validateM1Result', () => {
     }
   });
 
+  it('keeps the period of an installment, and rejects an unknown one', () => {
+    const withPeriod = (period: unknown) => {
+      const sample = validContextMdSample();
+      Object.assign(sample.slots[0], { name: 'monthly_installment', period });
+      return sample;
+    };
+    expect(validateM1Result(withPeriod('quarterly')).slots[0].period).toBe(
+      'quarterly',
+    );
+    // M1 sends null when the client did not say
+    expect(validateM1Result(withPeriod(null)).slots[0]).not.toHaveProperty(
+      'period',
+    );
+    expect(() => validateM1Result(withPeriod('weekly'))).toThrow(
+      M1RejectedError,
+    );
+  });
+
+  it('keeps how a slot was read, and accepts "4 or more"', () => {
+    const sample = validContextMdSample();
+    const read = {
+      name: 'excluded',
+      kind: 'bedrooms',
+      extraction_kind: 'calculated',
+      reason: 'shorthand',
+      clean: { min: 4, max: null },
+    };
+    Object.assign(sample.slots[0], read);
+    expect(validateM1Result(sample).slots[0]).toMatchObject(read);
+    for (const wrong of [
+      { kind: 'color' },
+      { extraction_kind: 'guessed' },
+      { reason: 'because' },
+      { clean: { min: null, max: 4 } },
+    ]) {
+      const bad = validContextMdSample();
+      Object.assign(bad.slots[0], wrong);
+      expect(() => validateM1Result(bad)).toThrow(M1RejectedError);
+    }
+  });
+
   it('throws M1RejectedError with reason invalid_response', () => {
     try {
       validateM1Result(null);
@@ -121,4 +162,19 @@ describe('validateM1Result', () => {
       expect((err as M1RejectedError).reason).toBe('invalid_response');
     }
   });
+});
+
+describe('validateTagMatch', () => {
+  it('keeps the intent and how sure M1 is', () => {
+    const found = { intent: 'timeline_postponement', sure: true };
+    expect(validateTagMatch({ ...found, matcher_version: 'x' })).toEqual(found);
+    expect(validateTagMatch({ intent: null, sure: false }).intent).toBeNull();
+  });
+
+  it.each([null, {}, { intent: 'rich', sure: true }, { intent: 'other' }])(
+    'rejects %j',
+    (body) => {
+      expect(() => validateTagMatch(body)).toThrow(M1RejectedError);
+    },
+  );
 });

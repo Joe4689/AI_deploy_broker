@@ -71,6 +71,28 @@ describe('CreateActivityDto Validation', () => {
       expect(errors[0].property).toBe('content');
     });
 
+    it.each([
+      ['a ready-made tag', { type: 'NOTE', readyTag: 'POSTPONED' }, []],
+      [
+        "a team's own tag",
+        { type: 'NOTE', noteTagId: 'clh1notetag0000000000001' },
+        [],
+      ],
+      [
+        'an unknown tag',
+        { type: 'NOTE', content: 'x', readyTag: 'RICH' },
+        ['readyTag'],
+      ],
+      [
+        'a tag on a message',
+        { type: 'WHATSAPP', readyTag: 'POSTPONED' },
+        ['readyTag'],
+      ],
+    ])('checks a note with %s', async (_name, body, wrong) => {
+      const errors = await validate(plainToInstance(CreateActivityDto, body));
+      expect(errors.map(({ property }) => property)).toEqual(wrong);
+    });
+
     it('rejects NOTE activity with empty/whitespace content', async () => {
       const dto = plainToInstance(CreateActivityDto, {
         type: ActivityType.NOTE,
@@ -193,7 +215,9 @@ describe('CreateActivityDto Validation', () => {
 
   describe('Date validation (occurredAt)', () => {
     it('accepts valid occurredAt in the past within 30 days', async () => {
-      const pastDate = new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString();
+      const pastDate = new Date(
+        Date.now() - 5 * 24 * 3600 * 1000,
+      ).toISOString();
       const dto = plainToInstance(CreateActivityDto, {
         type: ActivityType.NOTE,
         content: 'Valid note',
@@ -227,7 +251,9 @@ describe('CreateActivityDto Validation', () => {
     });
 
     it('rejects occurredAt older than 30 days', async () => {
-      const oldDate = new Date(Date.now() - 35 * 24 * 3600 * 1000).toISOString();
+      const oldDate = new Date(
+        Date.now() - 35 * 24 * 3600 * 1000,
+      ).toISOString();
       const dto = plainToInstance(CreateActivityDto, {
         type: ActivityType.NOTE,
         content: 'Too old note',

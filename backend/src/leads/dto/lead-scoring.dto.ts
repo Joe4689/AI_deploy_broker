@@ -12,7 +12,7 @@ export class ScoreReasonDto {
   @ApiProperty({
     example: 'viewing_request',
     description:
-      'An intent, detail_budget, detail_place, detail_propertyType, detail_size, or fast_reply',
+      'An intent, detail_budget, detail_place, detail_propertyType, detail_size, fast_reply, note (a tagged note), notes_limit or postponed_limit',
   })
   code!: string;
 
@@ -27,6 +27,21 @@ export class ScoreReasonDto {
 
   @ApiPropertyOptional({ description: 'The message on the timeline' })
   activityId?: string;
+
+  @ApiPropertyOptional({
+    description: "Only for note: a ready-made tag, or the id of a team's own",
+  })
+  tagKey?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: "Only for note: the name of a team's own tag",
+  })
+  tagName?: string | null;
+
+  @ApiPropertyOptional({ description: 'Only for note: who wrote it' })
+  by?: string;
 }
 
 export class ScoreTrendPointDto {

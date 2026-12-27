@@ -8,19 +8,23 @@ import {
   Matches,
   ValidateIf,
 } from 'class-validator';
+import { READY_TAG_CODES } from '../../scoring/note-tags';
+import type { ReadyTag } from '../../scoring/note-tags';
 import { CUID_REGEX } from '../../common/pipes/parse-cuid.pipe';
 import {
   IsCallOutcomeValid,
   IsContentValid,
   IsDirectionValid,
   IsDurationValid,
+  IsOnlyForNotes,
   IsValidOccurredAt,
 } from './validators/activity.validators';
 
 export class CreateActivityDto {
   @ApiProperty({
     enum: [ActivityType.CALL, ActivityType.WHATSAPP, ActivityType.NOTE],
-    description: 'Type of activity (CALL, WHATSAPP, or NOTE; STATUS_CHANGE is forbidden)',
+    description:
+      'Type of activity (CALL, WHATSAPP, or NOTE; STATUS_CHANGE is forbidden)',
   })
   @IsIn([ActivityType.CALL, ActivityType.WHATSAPP, ActivityType.NOTE], {
     message: 'type must be CALL, WHATSAPP, or NOTE',
@@ -67,7 +71,7 @@ export class CreateActivityDto {
   @ApiPropertyOptional({
     maxLength: 2000,
     description:
-      'Activity content or note (required for NOTE and INBOUND WHATSAPP, optional otherwise, max 2000 characters)',
+      'Activity content or note (required for INBOUND WHATSAPP and for a NOTE without a tag, optional otherwise, max 2000 characters)',
   })
   @ValidateIf(
     (o: CreateActivityDto) =>
@@ -77,6 +81,25 @@ export class CreateActivityDto {
   )
   @IsContentValid()
   content?: string;
+
+  @ApiPropertyOptional({
+    enum: READY_TAG_CODES,
+    description:
+      'NOTE only: what the note says about the client. It moves the score. Not together with noteTagId',
+  })
+  @IsOptional()
+  @IsIn(READY_TAG_CODES)
+  @IsOnlyForNotes()
+  readyTag?: ReadyTag;
+
+  @ApiPropertyOptional({
+    description: "NOTE only: one of the team's own tags, from GET /note-tags",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(CUID_REGEX, { message: 'noteTagId must be a valid CUID' })
+  @IsOnlyForNotes()
+  noteTagId?: string;
 
   @ApiPropertyOptional({
     type: String,

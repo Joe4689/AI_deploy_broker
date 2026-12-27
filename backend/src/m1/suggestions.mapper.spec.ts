@@ -18,6 +18,8 @@ const emptyLead = {
   budgetMax: null,
 };
 
+const CLEARLY_SAID = { extractionKind: 'explicit', raw: 'text' };
+
 describe('mapSuggestions', () => {
   it('maps the CONTEXT.md example to villa / New Cairo / 2,000,000', () => {
     const slots: M1Slot[] = [
@@ -56,16 +58,22 @@ describe('mapSuggestions', () => {
         field: 'propertyType',
         value: PropertyType.VILLA,
         label: 'property type',
+        ...CLEARLY_SAID,
+        raw: 'فيلا',
       },
       {
         field: 'preferredAreas',
         value: 'New Cairo',
         label: 'preferred area',
+        ...CLEARLY_SAID,
+        raw: 'التجمع',
       },
       {
         field: 'budgetMax',
         value: 2_000_000,
         label: 'budget (price mentioned)',
+        ...CLEARLY_SAID,
+        raw: '2 مليون',
       },
     ]);
     expect(result.details).toEqual([
@@ -95,16 +103,19 @@ describe('mapSuggestions', () => {
         field: 'propertyType',
         value: PropertyType.DUPLEX,
         label: 'property type',
+        ...CLEARLY_SAID,
       },
       {
         field: 'preferredAreas',
         value: 'New Cairo',
         label: 'preferred area',
+        ...CLEARLY_SAID,
       },
       {
         field: 'preferredAreas',
         value: 'Sheikh Zayed',
         label: 'preferred area',
+        ...CLEARLY_SAID,
       },
     ]);
 
@@ -118,6 +129,7 @@ describe('mapSuggestions', () => {
         field: 'propertyType',
         value: PropertyType.APARTMENT,
         label: 'property type',
+        ...CLEARLY_SAID,
       },
     ]);
 
@@ -131,6 +143,7 @@ describe('mapSuggestions', () => {
         field: 'propertyType',
         value: PropertyType.TOWNHOUSE,
         label: 'property type',
+        ...CLEARLY_SAID,
       },
     ]);
   });
@@ -177,6 +190,7 @@ describe('mapSuggestions', () => {
         field: 'budgetMax',
         value: 2_000_000,
         label: 'budget (price mentioned)',
+        ...CLEARLY_SAID,
       },
     ]);
   });
@@ -195,15 +209,15 @@ describe('mapSuggestions', () => {
     expect(result.suggestions).toEqual([]);
   });
 
-  it('ignores slots below the 0.8 confidence floor (e.g. 0.62)', () => {
+  it('ignores slots below the 0.6 confidence floor', () => {
     const slots: M1Slot[] = [
-      makeSlot({ name: 'property_type', clean: 'villa', confidence: 0.62 }),
-      makeSlot({ name: 'location', clean: 'loc_new_cairo', confidence: 0.79 }),
+      makeSlot({ name: 'property_type', clean: 'villa', confidence: 0.59 }),
+      makeSlot({ name: 'location', clean: 'loc_new_cairo', confidence: 0.5 }),
       makeSlot({
         name: 'total_price',
         clean: 2_500_000,
         unit: 'EGP',
-        confidence: 0.62,
+        confidence: 0.55,
       }),
     ];
 
@@ -261,6 +275,7 @@ describe('mapSuggestions', () => {
         field: 'preferredAreas',
         value: 'Sheikh Zayed',
         label: 'preferred area',
+        ...CLEARLY_SAID,
       },
     ]);
   });
@@ -272,21 +287,35 @@ describe('mapSuggestions', () => {
     ['chalet', PropertyType.CHALET],
     ['office', PropertyType.OFFICE],
     ['retail', PropertyType.RETAIL],
+    ['studio', PropertyType.STUDIO],
+    ['clinic', PropertyType.CLINIC],
+    ['fnb', PropertyType.FNB],
+    ['other', PropertyType.OTHER],
   ])('maps property type %s', (clean, value) => {
     const slots = [makeSlot({ name: 'property_type', clean })];
     expect(mapSuggestions(slots, emptyLead).suggestions).toEqual([
-      { field: 'propertyType', value, label: 'property type' },
+      { field: 'propertyType', value, label: 'property type', ...CLEARLY_SAID },
     ]);
   });
 
-  it('produces no propertyType suggestion for studio', () => {
-    const slots: M1Slot[] = [
-      makeSlot({ name: 'property_type', clean: 'studio', confidence: 0.95 }),
+  it('says how each suggestion was read, so the broker checks what was not said', () => {
+    const slots = [
+      makeSlot({
+        name: 'location',
+        clean: 'loc_ras_el_hekma',
+        extraction_kind: 'inferred',
+        raw: 'ذا ميد',
+      }),
     ];
-
-    const result = mapSuggestions(slots, emptyLead);
-    expect(result.suggestions).toEqual([]);
-    expect(result.details).toEqual([]);
+    expect(mapSuggestions(slots, emptyLead).suggestions).toEqual([
+      {
+        field: 'preferredAreas',
+        value: 'Ras El Hekma',
+        label: 'preferred area',
+        extractionKind: 'inferred',
+        raw: 'ذا ميد',
+      },
+    ]);
   });
 
   it('returns bedrooms and other informational slots as details only', () => {
@@ -325,6 +354,7 @@ describe('mapSuggestions', () => {
         unit: 'EGP',
       }),
       makeSlot({ name: 'area_m2', clean: { min: 100, max: 150 }, unit: 'm2' }),
+      makeSlot({ name: 'bedrooms', clean: { min: 4, max: null } }),
     ];
     const result = mapSuggestions(slots, emptyLead);
     expect(result.suggestions).toEqual([
@@ -332,10 +362,12 @@ describe('mapSuggestions', () => {
         field: 'budgetMax',
         value: 5_000_000,
         label: 'budget (price mentioned)',
+        ...CLEARLY_SAID,
       },
     ]);
     expect(result.details).toEqual([
       { name: 'area_m2', value: '100-150', unit: 'm2' },
+      { name: 'bedrooms', value: '4+', unit: null },
     ]);
   });
 

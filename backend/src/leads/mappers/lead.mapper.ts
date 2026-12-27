@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  ActivityDirection,
+  ActivityType,
   CampaignPlatform,
   LeadPriority,
   LeadStatus,
@@ -26,6 +28,8 @@ export interface LeadPrismaEntity {
   priority: LeadPriority;
   score: number | null;
   currentScore?: CurrentScore | null;
+  /** Only the newest client message, see LEAD_INCLUDE. */
+  activities?: { occurredAt: Date }[];
   budgetMin: { toString(): string } | number | null;
   budgetMax: { toString(): string } | number | null;
   preferredAreas: string[];
@@ -56,6 +60,15 @@ export const LEAD_INCLUDE = {
   campaign: { select: { id: true, name: true, platform: true } },
   assignedTo: { select: { id: true, fullName: true } },
   currentScore: { select: CURRENT_SCORE_SELECT },
+  activities: {
+    where: {
+      type: ActivityType.WHATSAPP,
+      direction: ActivityDirection.INBOUND,
+    },
+    orderBy: { occurredAt: 'desc' },
+    take: 1,
+    select: { occurredAt: true },
+  },
 } satisfies Prisma.LeadInclude;
 
 /** Converts a nullable Prisma Decimal (or number) to a plain number. */
@@ -84,6 +97,7 @@ export class LeadMapper {
       preferredAreas: lead.preferredAreas ?? [],
       nextFollowUpAt: lead.nextFollowUpAt ?? null,
       lastContactedAt: lead.lastContactedAt ?? null,
+      lastClientMessageAt: lead.activities?.[0]?.occurredAt ?? null,
       assignedAt: lead.assignedAt ?? null,
       createdAt: lead.createdAt,
       campaign: lead.campaign

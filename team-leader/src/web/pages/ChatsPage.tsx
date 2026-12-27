@@ -15,7 +15,8 @@ import { Avatar, EmptyState, ErrorState, Skeleton } from '../components/ui/Displ
 import { Drawer } from '../components/ui/Overlay';
 import { AIPanel } from '../features/workspace/AIPanel';
 import { LeadThread } from '../features/thread/LeadThread';
-import { useInbox, useLead, useLeads } from '../data/hooks';
+import { useInbox, useInboxSearch, useLead, useLeads } from '../data/hooks';
+import { useSettled } from '../hooks/misc';
 import { useT } from '../i18n/LocaleProvider';
 import { cn } from '../lib/cn';
 import { projectName } from '../lib/describe';
@@ -117,21 +118,25 @@ export function ChatsPage() {
   const lead = useLead(leadId);
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
+  const asked = useSettled(q.trim());
+  const search = useInboxSearch(asked);
   const [profileOpen, setProfileOpen] = useState(false);
 
   const rows = useMemo(() => {
     const byId = new Map((leads.data ?? []).map((l) => [l.id, l]));
-    return (inbox.data ?? [])
+    // Until the server answers, the names and last messages already here are searched
+    const found = q && asked === q.trim() ? search.data : undefined;
+    return (found ?? inbox.data ?? [])
       .map((row) => ({ row, lead: byId.get(row.leadId) }))
       .filter((x): x is { row: ConversationSummary; lead: Lead } => Boolean(x.lead))
       .filter(({ row, lead: l }) => {
         if (filter === 'unread' && !row.unread) return false;
         if (filter === 'hot' && bucketOf(l) !== 'hot') return false;
         if (filter === 'waiting' && l.waitingOn !== 'broker') return false;
-        if (q && !`${l.name.en} ${l.name.ar} ${row.last.body}`.toLowerCase().includes(q.toLowerCase())) return false;
+        if (q && !found && !`${l.name.en} ${l.name.ar} ${row.last.body}`.toLowerCase().includes(q.toLowerCase())) return false;
         return true;
       });
-  }, [inbox.data, leads.data, filter, q]);
+  }, [inbox.data, search.data, leads.data, filter, q, asked]);
   const unreadCount = (inbox.data ?? []).filter((r) => r.unread).length;
 
   return (

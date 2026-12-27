@@ -1,5 +1,10 @@
 import { jest } from '@jest/globals';
-import { CampaignPlatform, LeadPriority, LeadStatus, PropertyType } from '@prisma/client';
+import {
+  CampaignPlatform,
+  LeadPriority,
+  LeadStatus,
+  PropertyType,
+} from '@prisma/client';
 import { FieldCryptoService } from '../../crypto/field-crypto.service';
 import { LeadMapper, LeadPrismaEntity } from './lead.mapper';
 
@@ -84,6 +89,18 @@ describe('LeadMapper (Unit)', () => {
     expect(keys).not.toContain('brokerageId');
     expect(keys).not.toContain('assignedToId');
     expect(keys).not.toContain('campaignId');
+  });
+
+  it('gives the time of the newest client message, or null without one', () => {
+    const at = new Date('2026-10-24T03:00:00Z');
+    expect(
+      mapper.toListItemDto({ ...sampleLead, activities: [{ occurredAt: at }] })
+        .lastClientMessageAt,
+    ).toEqual(at);
+    expect(
+      mapper.toListItemDto({ ...sampleLead, activities: [] })
+        .lastClientMessageAt,
+    ).toBeNull();
   });
 
   it('maps to LeadDetailDto including decrypted email, notes, lostReason, and assignedTo', () => {

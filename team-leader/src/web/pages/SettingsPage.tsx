@@ -5,6 +5,7 @@ import { usePreferences } from '../app/PreferencesProvider';
 import { Ltr } from '../components/primitives/Bidi';
 import { Icon } from '../components/primitives/Icon';
 import { Text } from '../components/primitives/Text';
+import { LinkButton } from '../components/ui/Button';
 import { SegmentedControl, Toggle } from '../components/ui/Controls';
 import { Card, ErrorState, PageHeader, Skeleton, Tag } from '../components/ui/Display';
 import { useToast } from '../components/ui/Toast';
@@ -128,6 +129,17 @@ export function SettingsPage() {
           </Card>
         </div>
         <div className="flex flex-col gap-300">
+          <Card aria-labelledby="points-title" className="flex flex-col items-start gap-100">
+            <Text as="h2" id="points-title" variant="title2">
+              {t('points.title')}
+            </Text>
+            <Text variant="body6" tone="secondary">
+              {t('points.subtitleLink')}
+            </Text>
+            <LinkButton to="/points" size="sm">
+              {t('points.open')}
+            </LinkButton>
+          </Card>
           <Card aria-labelledby="notif-title" className="flex flex-col gap-200">
             <Text as="h2" id="notif-title" variant="title2">
               {t('settings.notifications')}

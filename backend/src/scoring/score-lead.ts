@@ -1,15 +1,24 @@
 import { LeadScoreState } from '@prisma/client';
 import { M1Intent, M1SlotName } from '../m1/m1.types';
-import { DETAIL_GROUPS, DetailGroup, ScoringPoints } from './scoring-points';
+import {
+  DETAIL_GROUPS,
+  DetailGroup,
+  PointsIntent,
+  ScoringPoints,
+} from './scoring-points';
 
 // Raise this when a rule in this file changes. Stored scores keep the version that made them
-export const RULES_VERSION = 'm2-policy-1.0.0';
+export const RULES_VERSION = 'm2-policy-1.1.0';
 
-const BASE_SCORE = 50;
+const BASE_SCORE = 40;
 const HOUR_MS = 3_600_000;
 const INTEREST_HALF_LIFE_HOURS = 48;
 const FAST_REPLY_WITHIN_HOURS = 2;
 const FAST_REPLY_LASTS_HOURS = 48;
+/** The most that all agent notes together can add or take away. */
+export const NOTES_LIMIT = 20;
+/** A client who postponed scores at most this, until they show interest again. */
+const POSTPONED_MAX = 35;
 export const HOT_FROM = 70;
 export const WARM_FROM = 40;
 
@@ -46,8 +55,22 @@ export interface ClientMessage {
   slots: readonly M1SlotName[];
 }
 
+/** A note that an agent tagged. Its points come from an intent, or from the tag itself. */
+export interface TaggedNote {
+  activityId: string;
+  at: Date;
+  /** A ready-made tag's code, or the id of a tag of the team. */
+  tagKey: string;
+  intent: PointsIntent | null;
+  points: number | null;
+  /** The name of a team's own tag, or null for a ready-made one. */
+  tagName: string | null;
+  by: string;
+}
+
 export interface ScoreInput {
   clientMessages: readonly ClientMessage[];
+  notes: readonly TaggedNote[];
   /** The broker's last WhatsApp message before the client's latest one. */
   brokerMessageBeforeLatest: Date | null;
   points: ScoringPoints;
@@ -55,13 +78,22 @@ export interface ScoreInput {
 }
 
 export type ContributionCode =
-  M1Intent | `detail_${DetailGroup}` | 'fast_reply';
+  | M1Intent
+  | `detail_${DetailGroup}`
+  | 'fast_reply'
+  | 'note'
+  | 'notes_limit'
+  | 'postponed_limit';
 
 export interface Contribution {
   code: ContributionCode;
   points: number;
   at?: string;
   activityId?: string;
+  /** Only for "note": the tag, and who wrote it. */
+  tagKey?: string;
+  tagName?: string | null;
+  by?: string;
 }
 
 export interface ScoreResult {
@@ -84,7 +116,10 @@ export function bucketOf(score: number): LeadBucket {
 /** Scores one lead from its stored readings. See section 4 of docs/scoring/plan.md. */
 export function scoreLead(input: ScoreInput): ScoreResult {
   const { clientMessages, points, now } = input;
-  if (clientMessages.length === 0) {
+  const lastMentions = findLastMentions(clientMessages);
+  const intents = intentContributions(lastMentions, points, now);
+  const notes = noteContributions(input, intents);
+  if (clientMessages.length === 0 && notes.length === 0) {
     return {
       state: LeadScoreState.NO_MESSAGES,
       score: null,
@@ -92,7 +127,6 @@ export function scoreLead(input: ScoreInput): ScoreResult {
     };
   }
 
-  const lastMentions = findLastMentions(clientMessages);
   const lastInterest = Math.max(
     ...[...lastMentions]
       .filter(([intent]) => INTEREST_INTENTS.has(intent))
@@ -104,12 +138,12 @@ export function scoreLead(input: ScoreInput): ScoreResult {
     return mention && mention.at.getTime() >= lastInterest ? mention : null;
   };
 
-  const optOut = holds('opt_out_or_complaint');
+  const optOut = holds('opt_out');
   if (optOut) {
     return {
       state: LeadScoreState.DO_NOT_CONTACT,
       score: 0,
-      contributions: [contribution('opt_out_or_complaint', 0, optOut)],
+      contributions: [contribution('opt_out', 0, optOut)],
     };
   }
   const wrongNumber = holds('wrong_number_or_invalid');
@@ -120,7 +154,10 @@ export function scoreLead(input: ScoreInput): ScoreResult {
       contributions: [contribution('wrong_number_or_invalid', 0, wrongNumber)],
     };
   }
-  if (clientMessages.every((message) => message.intents === null)) {
+  if (
+    notes.length === 0 &&
+    clientMessages.every((message) => message.intents === null)
+  ) {
     return {
       state: LeadScoreState.NEEDS_REVIEW,
       score: null,
@@ -129,23 +166,35 @@ export function scoreLead(input: ScoreInput): ScoreResult {
   }
 
   const contributions = [
-    ...intentContributions(lastMentions, points, now),
+    ...intents,
     ...detailContributions(clientMessages, points),
     ...fastReplyContribution(input),
-  ]
-    .filter((item) => item.points !== 0)
-    .sort((a, b) => Math.abs(b.points) - Math.abs(a.points));
-
-  const total = contributions.reduce(
-    (sum, item) => sum + item.points,
-    BASE_SCORE,
+    ...notes,
+  ];
+  const total = Math.min(100, Math.max(0, BASE_SCORE + sumOf(contributions)));
+  const postponed = holds('timeline_postponement');
+  // An agent can hear by phone that the client is back
+  const isBack = input.notes.some(
+    ({ intent, at }) =>
+      postponed && intent && INTEREST_INTENTS.has(intent) && at > postponed.at,
   );
+  const score = postponed && !isBack ? Math.min(total, POSTPONED_MAX) : total;
+  if (postponed && score < total) {
+    contributions.push(
+      contribution('postponed_limit', score - total, postponed),
+    );
+  }
   return {
     state: LeadScoreState.SCORED,
-    score: Math.round(Math.min(100, Math.max(0, total))),
-    contributions,
+    score: Math.round(score),
+    contributions: contributions
+      .filter((item) => item.points !== 0)
+      .sort((a, b) => Math.abs(b.points) - Math.abs(a.points)),
   };
 }
+
+const sumOf = (contributions: readonly Contribution[]) =>
+  contributions.reduce((sum, item) => sum + item.points, 0);
 
 /** Each intent counts once, at its latest mention. */
 function findLastMentions(
@@ -171,10 +220,49 @@ function intentContributions(
   return [...mentions].map(([intent, mention]) => {
     const full =
       (points.intents as Partial<Record<M1Intent, number>>)[intent] ?? 0;
-    const faded =
-      0.5 ** (hoursBetween(mention.at, now) / INTEREST_HALF_LIFE_HOURS);
-    return contribution(intent, full > 0 ? full * faded : full, mention);
+    return contribution(intent, fade(full, mention.at, now), mention);
   });
+}
+
+/** Interest halves every 48 hours. Rejections stay. */
+function fade(points: number, since: Date, now: Date): number {
+  return points > 0
+    ? points * 0.5 ** (hoursBetween(since, now) / INTEREST_HALF_LIFE_HOURS)
+    : points;
+}
+
+/**
+ * What the agents' tagged notes add. A tag counts once per lead, at its latest note. An intent counts
+ * once too: when the chat already gave its points, a note only adds what is missing.
+ */
+function noteContributions(
+  { notes, points, now }: ScoreInput,
+  fromChat: readonly Contribution[],
+): Contribution[] {
+  const byMeaning = new Map<string, Contribution>();
+  for (const note of [...notes].sort((a, b) => +a.at - +b.at)) {
+    const full = note.points ?? (note.intent ? points.intents[note.intent] : 0);
+    const alreadyGiven = note.intent
+      ? sumOf(fromChat.filter(({ code }) => code === note.intent))
+      : 0;
+    const given = fade(full ?? 0, note.at, now);
+    const missing =
+      given > 0
+        ? Math.max(0, given - Math.max(0, alreadyGiven))
+        : Math.min(0, given - Math.min(0, alreadyGiven));
+    byMeaning.set(note.intent ?? note.tagKey, {
+      ...contribution('note', missing, note),
+      tagKey: note.tagKey,
+      tagName: note.tagName,
+      by: note.by,
+    });
+  }
+  const counted = [...byMeaning.values()].filter((item) => item.points !== 0);
+  const total = sumOf(counted);
+  const over = Math.min(NOTES_LIMIT, Math.max(-NOTES_LIMIT, total)) - total;
+  return over === 0
+    ? counted
+    : [...counted, { code: 'notes_limit', points: over }];
 }
 
 function detailContributions(
@@ -202,6 +290,9 @@ function fastReplyContribution({
   points,
   now,
 }: ScoreInput): Contribution[] {
+  if (clientMessages.length === 0) {
+    return [];
+  }
   const latest = clientMessages.reduce((a, b) => (b.at > a.at ? b : a));
   if (
     !brokerMessageBeforeLatest ||

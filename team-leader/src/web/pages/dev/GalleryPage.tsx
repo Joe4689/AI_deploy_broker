@@ -2,7 +2,7 @@ import { BedIcon, BellIcon, DotsThreeIcon, MicrophoneIcon, PaperclipIcon, PaperP
 import { useState, type ReactNode } from 'react';
 import type { ThemeMode } from '@/core/theme/tokens';
 import type { AIResult, LeadScore, Message } from '@/core/types';
-import { AIChip, Confidence, LeadScoreBadge, ReasonChip, ScorePaused, SuggestedStep } from '../../components/ai/AI';
+import { AIChip, Confidence, LeadScoreBadge, ReasonChip, SuggestedStep } from '../../components/ai/AI';
 import { Bubble, MessageStatusView, MessageText, VoiceNote } from '../../components/chat/Bubbles';
 import { CopilotDraft, ReplyWindowBar } from '../../components/chat/Composer';
 import { HBarChart } from '../../components/charts/Charts';
@@ -130,7 +130,8 @@ export function GalleryPage() {
               { label: t('intent.notIntent'), payload: { target: 'intent', messageId: 'm-ahmed-6', intent: 'price_objection', correctTo: null } },
             ]}
           />
-          <ReasonChip>Budget fits 2 available units</ReasonChip>
+          <ReasonChip reason={{ code: 'budget_fits_units', params: { count: 2 } }} />
+          <ReasonChip reason={{ code: 'intent', params: { intent: 'price_objection' }, points: -5 }} />
         </Section>
         <Section title="Badge/LeadScore · hot, warm, cold, pending, unavailable">
           <LeadScoreBadge score={score(92, 'hot')} />
@@ -138,7 +139,9 @@ export function GalleryPage() {
           <LeadScoreBadge score={score(31, 'cold')} />
           <LeadScoreBadge score={{ status: 'pending', value: null, modelVersion: 'demo' }} />
           <LeadScoreBadge score={{ status: 'unavailable', value: null, modelVersion: 'demo' }} />
-          <ScorePaused compact />
+          {(['not_scored', 'no_messages', 'needs_review', 'do_not_contact'] as const).map((note) => (
+            <LeadScoreBadge key={note} score={{ status: 'ready', value: null, note, modelVersion: 'demo' }} />
+          ))}
         </Section>
         <Section title="Confidence · Tag/Stage · StageProgress · Turn">
           <Confidence value={0.95} />

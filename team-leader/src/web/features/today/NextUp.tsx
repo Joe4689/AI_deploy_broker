@@ -20,7 +20,7 @@ import { useReducedMotion } from '../../hooks/misc';
 import { invalidate } from '../../hooks/useResource';
 import { useLocale, useT } from '../../i18n/LocaleProvider';
 import { cn } from '../../lib/cn';
-import { leadName, nextActionText, projectName, reasonText } from '../../lib/describe';
+import { leadName, nextActionText, projectName } from '../../lib/describe';
 import { useDescribe } from '../../lib/useDescribe';
 import { getMockMode, isMockApi } from '@/core/api';
 
@@ -98,13 +98,13 @@ function NextUpCard({ lead, onResolved }: { lead: Lead; onResolved: (lead: Lead,
               {t('today.nextUp.whyNow')}
             </Text>
             <div className="flex flex-wrap gap-75">
-              {lead.score.reasons.slice(0, 3).map((r) => (
-                <ReasonChip key={r.code}>{reasonText(ctx, r)}</ReasonChip>
+              {lead.score.reasons.slice(0, 3).map((r, i) => (
+                <ReasonChip key={i} reason={r} />
               ))}
             </div>
           </div>
         ) : null}
-        {score ? <SuggestedStep>{nextActionText(ctx, score.nextAction)}</SuggestedStep> : null}
+        {score?.nextAction ? <SuggestedStep>{nextActionText(ctx, score.nextAction)}</SuggestedStep> : null}
         <div className="flex flex-wrap items-center gap-75">
           <Button variant="primary" icon={PhoneIcon} onClick={() => startCall(lead.id, lead.phone)}>
             {t('common.callNow')}
@@ -183,7 +183,7 @@ export function NextUpSection() {
   const [hidden, setHidden] = useState<string[]>([]);
   const list = (queue.data ?? []).filter((l) => !hidden.includes(l.id));
   const current = list[0];
-  const aiOff = !isMockApi || getMockMode() === 'ai-off';
+  const aiOff = isMockApi && getMockMode() === 'ai-off';
 
   const onResolved = (lead: Lead, kind: 'done' | 'snooze' | 'skip', reason?: string) => {
     setHidden((h) => [...h, lead.id]);

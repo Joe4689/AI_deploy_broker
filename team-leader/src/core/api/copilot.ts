@@ -134,7 +134,7 @@ function answer(req: CopilotRequest): CopilotAnswer {
     const c = criteriaFor(mentioned);
     const project = projects.find((p) => p.id === mentioned.projectId);
     const unit = units.find((u) => u.projectId === mentioned.projectId && (c.bedrooms === null || u.bedrooms === c.bedrooms));
-    const typeLabel = c.unitType ? translate(lang, `unitType.${c.unitType}`) : '';
+    const typeLabel = c.unitType ? translate(lang, `propertyKind.${c.unitType}`) : '';
     blocks.push({
       type: 'text',
       text: t('copilot.answer.summary', {
@@ -148,7 +148,7 @@ function answer(req: CopilotRequest): CopilotAnswer {
         day: fmt.weekday(new Date(2026, 11, 3), 'long'),
       }),
     });
-    blocks.push({ type: 'leads', rows: [{ leadId: mentioned.id, line: t(`nextAction.button.${mentioned.score.value?.nextAction.kind ?? 'call'}`), action: 'call' }] });
+    blocks.push({ type: 'leads', rows: [{ leadId: mentioned.id, line: t(`nextAction.button.${mentioned.score.value?.nextAction?.kind ?? 'call'}`), action: 'call' }] });
     sources = t('copilot.sources', { what: t('copilot.src.chat'), time: asOf });
   } else if (/\d\s*-?\s*(bed|bd|ood|اوض|أوض|غرف)/.test(lower)) {
     const beds = Number(/(\d)\s*-?\s*(bed|bd|ood|اوض|أوض|غرف)/.exec(lower)?.[1] ?? 3);
@@ -188,7 +188,7 @@ function answer(req: CopilotRequest): CopilotAnswer {
                 : '',
             }),
       });
-      blocks.push({ type: 'leads', rows: queue.slice(0, 3).map((l) => ({ leadId: l.id, line: t(`nextAction.button.${l.score.value?.nextAction.kind ?? 'call'}`), action: 'call' as const })) });
+      blocks.push({ type: 'leads', rows: queue.slice(0, 3).map((l) => ({ leadId: l.id, line: t(`nextAction.button.${l.score.value?.nextAction?.kind ?? 'call'}`), action: 'call' as const })) });
     }
     sources = t('copilot.sources', { what: t('copilot.src.queue'), time: asOf });
   } else {

@@ -11,12 +11,14 @@ import { liveApi } from './live';
 import { matches } from './matches';
 import { messages } from './messages';
 import { metrics } from './metrics';
+import { noteTags } from './noteTags';
+import { scoring } from './scoring';
 import { settings } from './settings';
 import { team } from './team';
 import { units } from './units';
 import { visits } from './visits';
 
-const mockApi = { leads, messages, calls, visits, matches, corrections, copilot, metrics, settings, agenda, units, team };
+const mockApi = { leads, messages, calls, visits, matches, corrections, copilot, metrics, settings, scoring, noteTags, agenda, units, team };
 
 export type Api = typeof mockApi;
 
@@ -28,6 +30,8 @@ export { toAreaKey } from './live/mappers';
 export { configureLivePreferences } from './live/preferences';
 export { session } from './live/session';
 export { DuplicatePhoneError, NotFoundError, ReplyWindowClosedError, SplitMismatchError } from './shared';
+export { RulesChangedError } from './scoring';
+export { TagExistsError } from './noteTags';
 export type { NewLeadInput } from './leads';
 export type { AiSuggestionField, AiSuggestionItem, OutgoingMessage } from './messages';
 export type { DraftReply } from './copilot';

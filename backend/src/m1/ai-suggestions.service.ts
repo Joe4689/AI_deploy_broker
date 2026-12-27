@@ -23,7 +23,7 @@ import {
   DismissAiSuggestionResponseDto,
 } from './dto/ai-suggestion.dto';
 import { ApplyAiSuggestionsDto } from './dto/apply-ai-suggestions.dto';
-import { M1Slot } from './m1.types';
+import { parseStoredSlots } from './stored-slots';
 import { mapSuggestions } from './suggestions.mapper';
 
 const AI_SUGGESTIONS_LIST_LIMIT = 20;
@@ -291,23 +291,4 @@ export class AiSuggestionsService {
       };
     });
   }
-}
-
-function parseStoredSlots(rawSlots: Prisma.JsonValue | null): M1Slot[] {
-  if (!Array.isArray(rawSlots)) {
-    return [];
-  }
-  const slots: M1Slot[] = [];
-  for (const item of rawSlots) {
-    if (
-      typeof item === 'object' &&
-      item !== null &&
-      !Array.isArray(item) &&
-      typeof (item as Record<string, unknown>).name === 'string' &&
-      typeof (item as Record<string, unknown>).confidence === 'number'
-    ) {
-      slots.push(item as unknown as M1Slot);
-    }
-  }
-  return slots;
 }

@@ -1,12 +1,13 @@
-import { CheckCircleIcon, FireIcon, PauseCircleIcon, SnowflakeIcon, SparkleIcon, ThermometerIcon } from '@phosphor-icons/react';
+import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
+import { CheckCircleIcon, FireIcon, MinusCircleIcon, PauseCircleIcon, ProhibitIcon, SnowflakeIcon, SparkleIcon, ThermometerIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { confidenceLevel } from '@/core/format';
 import { useToast } from '../ui/Toast';
 import { api } from '@/core/api';
-import type { AIResult, Bucket, CorrectionPayload, LeadScore } from '@/core/types';
+import type { CorrectionPayload, LeadScoreResult, Reason } from '@/core/types';
 import { useLocale, useT } from '../../i18n/LocaleProvider';
 import { cn } from '../../lib/cn';
-import { reasonText } from '../../lib/describe';
+import { reasonText, signedPoints } from '../../lib/describe';
 import { useDescribe } from '../../lib/useDescribe';
 import { Icon } from '../primitives/Icon';
 import { Text } from '../primitives/Text';
@@ -113,33 +114,61 @@ export function AIChip({ label, confidence = 'high', pending, corrections, onCor
 
 /* ------------------------------------------------------------------ Lead score badge */
 
-const bucketIcon = { hot: FireIcon, warm: ThermometerIcon, cold: SnowflakeIcon } as const;
-const bucketClass: Record<Bucket, string> = { hot: 'bg-lead-hot-subtle text-lead-hot', warm: 'bg-lead-warm-subtle text-lead-warm', cold: 'bg-lead-cold-subtle text-lead-cold' };
+const pillClass = 'inline-flex items-center gap-50 rounded-full whitespace-nowrap';
+const pillSize = { sm: 'px-75 py-25 text-caption3', md: 'px-100 py-50 text-body4' } as const;
+
+const bucketLook = {
+  hot: { icon: FireIcon, className: 'bg-lead-hot-subtle text-lead-hot' },
+  warm: { icon: ThermometerIcon, className: 'bg-lead-warm-subtle text-lead-warm' },
+  cold: { icon: SnowflakeIcon, className: 'bg-lead-cold-subtle text-lead-cold' },
+} as const;
+
+const noteLook = {
+  not_scored: { icon: MinusCircleIcon, className: 'bg-surface-secondary-subtle text-text-secondary' },
+  no_messages: { icon: MinusCircleIcon, className: 'bg-surface-secondary-subtle text-text-secondary' },
+  needs_review: { icon: WarningCircleIcon, className: 'bg-surface-warning-subtle text-text-warning' },
+  do_not_contact: { icon: ProhibitIcon, className: 'bg-surface-error-subtle text-text-error' },
+} as const;
 
 /** Always icon + word + number, never color alone. Hover or click shows the top 3 reasons. */
-export function LeadScoreBadge({ score, size = 'sm', hideNumber }: { score: AIResult<LeadScore>; size?: 'sm' | 'md'; hideNumber?: boolean }) {
+export function LeadScoreBadge({ score, size = 'sm', hideNumber }: { score: LeadScoreResult; size?: 'sm' | 'md'; hideNumber?: boolean }) {
   const t = useT();
   const ctx = useDescribe();
   if (score.status === 'pending') return <span role="status" aria-label={t('score.pending')} className="shimmer-ai inline-block h-300 w-700 rounded-full" />;
-  if (score.status === 'unavailable' || !score.value) {
+  if (!score.note && !score.value) {
     return (
-      <span className="inline-flex items-center gap-50 rounded-full bg-surface-secondary-subtle px-75 py-25 text-caption3 text-text-secondary">
+      <span className={cn(pillClass, pillSize.sm, 'bg-surface-secondary-subtle text-text-secondary')}>
         <Icon icon={PauseCircleIcon} size={14} tone="secondary" />
         <span aria-hidden="true">—</span>
         <span className="sr-only">{t('score.paused')}</span>
       </span>
     );
   }
-  const { bucket, score: value } = score.value;
-  const label = hideNumber ? t(`bucket.${bucket}`) : `${ctx.fmt.number(value)} · ${t(`bucket.${bucket}`)}`;
-  const reasons = score.reasons ?? [];
-  const badgeClass = cn('inline-flex items-center gap-50 rounded-full whitespace-nowrap', size === 'sm' ? 'px-75 py-25 text-caption3' : 'px-100 py-50 text-body4', bucketClass[bucket]);
-  const iconEl = <Icon icon={bucketIcon[bucket]} size={14} tone={bucket} />;
-  if (reasons.length === 0) {
+  let look: { icon: PhosphorIcon; className: string };
+  let label: string;
+  let ariaLabel: string;
+  if (score.note || !score.value) {
+    const note = score.note ?? 'not_scored';
+    look = noteLook[note];
+    label = t(`score.note.${note}.title`);
+    ariaLabel = label;
+  } else {
+    const { bucket, score: value } = score.value;
+    look = bucketLook[bucket];
+    label = hideNumber ? t(`bucket.${bucket}`) : `${ctx.fmt.number(value)} · ${t(`bucket.${bucket}`)}`;
+    ariaLabel = t('score.aria', { score: ctx.fmt.number(value), bucket: t(`bucket.${bucket}`) });
+  }
+  const badgeClass = cn(pillClass, pillSize[size], look.className);
+  const content = (
+    <>
+      <Icon icon={look.icon} size={14} tone="inherit" />
+      <span aria-hidden="true">{label}</span>
+    </>
+  );
+  if (!score.reasons?.length) {
     return (
-      <span className={badgeClass} aria-label={t('score.aria', { score: ctx.fmt.number(value), bucket: t(`bucket.${bucket}`) })}>
-        {iconEl}
-        <span aria-hidden="true">{label}</span>
+      <span role="img" className={badgeClass} aria-label={ariaLabel}>
+        {content}
       </span>
     );
   }
@@ -149,57 +178,68 @@ export function LeadScoreBadge({ score, size = 'sm', hideNumber }: { score: AIRe
       label={t('score.topReasons')}
       panelClassName="w-max max-w-tooltip p-100"
       trigger={(props) => (
-        <button type="button" {...props} aria-label={t('score.aria', { score: ctx.fmt.number(value), bucket: t(`bucket.${bucket}`) })} className={cn(badgeClass, 'hover:brightness-95')}>
-          {iconEl}
-          <span aria-hidden="true">{label}</span>
+        <button type="button" {...props} aria-label={ariaLabel} className={cn(badgeClass, 'hover:brightness-95')}>
+          {content}
         </button>
       )}
     >
       <Text as="p" variant="caption3" tone="secondary" className="mb-50">
         {t('score.topReasons')}
       </Text>
-      <ul className="flex flex-col gap-50">
-        {reasons.slice(0, 3).map((reason) => (
-          <li key={reason.code} className="flex items-start gap-50">
-            <Icon icon={CheckCircleIcon} size={14} tone="success" className="mt-25" />
-            <Text variant="caption4">{reasonText(ctx, reason)}</Text>
-          </li>
-        ))}
-      </ul>
+      <ScoreReasons reasons={score.reasons} />
     </Popover>
   );
 }
 
-/** Score unavailable card body (frame 13). */
-export function ScorePaused({ compact }: { compact?: boolean }) {
+/** Why a lead has no score to show. */
+export function ScoreNoteCard({ score }: { score: LeadScoreResult }) {
   const t = useT();
+  const text = score.note ? `score.note.${score.note}` : null;
   return (
     <div className="flex flex-col gap-100">
-      <div className="flex items-center gap-100">
-        <Text variant="heading3" tone="tertiary" aria-hidden="true">
-          —
-        </Text>
-        <span className="inline-flex items-center gap-50 rounded-full bg-surface-secondary-subtle px-75 py-25 text-caption3 text-text-secondary">
-          <Icon icon={PauseCircleIcon} size={14} tone="secondary" />
-          {t('score.paused')}
-        </span>
-      </div>
-      {compact ? null : (
-        <Text variant="body6" tone="secondary">
-          {t('score.pausedBody')}
-        </Text>
-      )}
+      <span className="w-fit">
+        <LeadScoreBadge score={score} size="md" />
+      </span>
+      <Text variant="body6" tone="secondary">
+        {t(text ? `${text}.body` : 'score.pausedBody')}
+      </Text>
+      {score.reasons?.length ? <ScoreReasons reasons={score.reasons} /> : null}
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ Reason chip and suggested step */
+/* ------------------------------------------------------------------ Reasons and suggested step */
 
-export function ReasonChip({ children }: { children: ReactNode }) {
+function ReasonContent({ reason }: { reason: Reason }) {
+  const ctx = useDescribe();
+  const { points } = reason;
+  const isGood = points === undefined || points > 0;
+  return (
+    <>
+      <Icon icon={isGood ? CheckCircleIcon : MinusCircleIcon} size={14} tone={isGood ? 'success' : 'warning'} className="mt-25" />
+      <span>{reasonText(ctx, reason)}</span>
+      {points ? <span className="tabular text-text-secondary">{signedPoints(ctx, points)}</span> : null}
+    </>
+  );
+}
+
+/** The top 3 reasons, with their points when the score rules gave them. */
+export function ScoreReasons({ reasons, className = 'text-caption4' }: { reasons: Reason[]; className?: string }) {
+  return (
+    <ul className={cn('flex flex-col gap-50 text-text-primary', className)}>
+      {reasons.slice(0, 3).map((reason, i) => (
+        <li key={i} className="flex items-start gap-50">
+          <ReasonContent reason={reason} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ReasonChip({ reason }: { reason: Reason }) {
   return (
     <span className="inline-flex items-center gap-50 rounded-full bg-surface-secondary-subtle px-75 py-50 text-caption4 text-text-primary">
-      <Icon icon={CheckCircleIcon} size={14} tone="success" />
-      {children}
+      <ReasonContent reason={reason} />
     </span>
   );
 }

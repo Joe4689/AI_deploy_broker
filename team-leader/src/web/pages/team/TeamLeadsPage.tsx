@@ -39,6 +39,7 @@ import { useT } from '../../i18n/LocaleProvider';
 import { cn } from '../../lib/cn';
 import { projectName, type DescribeCtx } from '../../lib/describe';
 import { useDescribe } from '../../lib/useDescribe';
+import { ScoreLeadsButton, ScoringStatus } from '../../features/scoring/ScoreLeads';
 import { useTeamOverlays } from '../../features/team/TeamOverlays';
 import { RoleGate } from '../../features/team/shared';
 import { firstNameOf, useBrokerMap, useOnline } from '../../features/team/teamUtils';
@@ -211,7 +212,7 @@ function TeamLeads() {
   const { openReassign } = useTeamOverlays();
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<string[]>([]);
-  const aiOn = isMockApi && getMockMode() !== 'ai-off';
+  const aiOn = !isMockApi || getMockMode() !== 'ai-off';
 
   const tab = (TABS.includes(params.get('tab') as TeamTab) ? params.get('tab') : 'all') as TeamTab;
   const query: TeamLeadQuery = {
@@ -284,9 +285,11 @@ function TeamLeads() {
             <Button variant="tertiary" onClick={exportCsv} disabled={rows.length === 0}>
               {t('team.leads.export')}
             </Button>
+            <ScoreLeadsButton />
           </>
         }
       />
+      <ScoringStatus />
       <Tabs
         idPrefix="team-leads"
         label={t('team.leads.tab.label')}

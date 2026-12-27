@@ -1,4 +1,3 @@
-import { bucketOf } from '../../logic/leads';
 import type {
   AttentionItem,
   BrokerDetail,
@@ -72,11 +71,12 @@ export const team = {
       search: query.q,
       assigneeId: query.brokerId,
       status: query.stage ? mapStageToStatus(query.stage) : undefined,
+      bucket: query.bucket?.toUpperCase(),
+      sortBy: 'score',
       limit: 50,
     });
 
     let rows = res.items.map((item) => mapLead(item));
-    if (query.bucket) rows = rows.filter((l) => bucketOf(l) === query.bucket);
     if (query.source) rows = rows.filter((l) => l.source === query.source);
 
     const c = res.counts ?? { all: res.total, unreplied: 0, stale: 0, won: 0 };

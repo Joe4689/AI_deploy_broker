@@ -2,7 +2,7 @@ import { M1_INTENTS, M1Intent } from '../m1/m1.types';
 
 // These two follow their own rule in score-lead.ts, so they have no points to edit
 const RULE_INTENTS = [
-  'opt_out_or_complaint',
+  'opt_out',
   'wrong_number_or_invalid',
 ] as const satisfies readonly M1Intent[];
 
@@ -33,7 +33,7 @@ export interface ScoringPoints {
 
 export const POINTS_LIMIT = 50;
 
-/** The thesis points (Chapter 4, Tables 4.4 and 4.5), used until a team saves its own. */
+/** The starting points (Chapter 4, Tables 4.4 and 4.5, plus broker_complaint), used until a team saves its own. */
 export const THESIS_POINTS: ScoringPoints = {
   intents: {
     viewing_request: 30,
@@ -53,6 +53,7 @@ export const THESIS_POINTS: ScoringPoints = {
     product_or_location_mismatch: -10,
     passive_brush_off: -10,
     meeting_cancellation: -10,
+    broker_complaint: -10,
     timeline_postponement: -15,
     not_interested: -30,
     other: 0,

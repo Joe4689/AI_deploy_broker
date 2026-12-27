@@ -36,8 +36,9 @@ const norm = (value: string) => value.toLowerCase().replace(/[\sً-ْ+]/g, '');
 export function sortLeads(leads: Lead[], sort: LeadSort, aiAvailable: boolean): Lead[] {
   const list = [...leads];
   if (sort === 'name') return list.sort((a, b) => a.name.en.localeCompare(b.name.en));
-  if (sort === 'score' && aiAvailable) return list.sort((a, b) => (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1));
-  return list.sort((a, b) => ms(b.lastActivityAt) - ms(a.lastActivityAt));
+  const byActivity = (a: Lead, b: Lead) => ms(b.lastActivityAt) - ms(a.lastActivityAt);
+  if (sort === 'score' && aiAvailable) return list.sort((a, b) => (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1) || byActivity(a, b));
+  return list.sort(byActivity);
 }
 
 export function filterLeads(leads: Lead[], query: LeadQuery, projectNames: Record<string, string[]>): Lead[] {

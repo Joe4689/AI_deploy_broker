@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { ActivityType, Prisma } from '@prisma/client';
 import { FieldCryptoService } from '../../crypto/field-crypto.service';
 
 /**
@@ -19,11 +19,12 @@ export function isPhoneNumberSearch(query: string): boolean {
 /**
  * Builds Prisma where condition for the search query:
  * - If normalized to phone -> exact match on phoneHash via blindIndex(normalizePhone())
- * - Otherwise -> case-insensitive contains on fullName
+ * - Otherwise -> case-insensitive contains on fullName, and on the WhatsApp messages when asked
  */
 export function buildLeadSearchFilter(
   query: string | undefined,
   crypto: FieldCryptoService,
+  includeMessages = false,
 ): Prisma.LeadWhereInput | undefined {
   if (!query || !query.trim()) {
     return undefined;
@@ -36,10 +37,17 @@ export function buildLeadSearchFilter(
     return { phoneHash };
   }
 
+  const text = {
+    contains: trimmed,
+    mode: 'insensitive',
+  } satisfies Prisma.StringFilter;
+  if (!includeMessages) {
+    return { fullName: text };
+  }
   return {
-    fullName: {
-      contains: trimmed,
-      mode: 'insensitive',
-    },
+    OR: [
+      { fullName: text },
+      { activities: { some: { type: ActivityType.WHATSAPP, content: text } } },
+    ],
   };
 }

@@ -17,6 +17,7 @@ import { Checkbox, Chip, SegmentedControl } from '../components/ui/Controls';
 import { Avatar, Card, EmptyState, ErrorState, PageHeader, Skeleton } from '../components/ui/Display';
 import { AppliedFilter, FilterMenu } from '../components/ui/FilterMenu';
 import { Pagination } from '../components/ui/Navigation';
+import { ScoreLeadsButton, ScoringStatus } from '../features/scoring/ScoreLeads';
 import { useToast } from '../components/ui/Toast';
 import { useLeads, useProjects } from '../data/hooks';
 import { pron, useT } from '../i18n/LocaleProvider';
@@ -53,7 +54,8 @@ function NextStepButton({ lead }: { lead: Lead }) {
   const t = useT();
   const navigate = useNavigate();
   const { startCall } = useOverlays();
-  const kind = lead.score.value?.nextAction.kind ?? 'call';
+  if (lead.score.note === 'do_not_contact') return null;
+  const kind = lead.score.value?.nextAction?.kind ?? 'call';
   const label = t(`nextAction.button.${kind}`);
   if (kind === 'call_offer_visit') {
     return (
@@ -147,7 +149,7 @@ export function LeadsPage() {
   const [params, setParams] = useSearchParams();
   const leads = useLeads();
   const projects = useProjects();
-  const aiOn = isMockApi && getMockMode() !== 'ai-off';
+  const aiOn = !isMockApi || getMockMode() !== 'ai-off';
 
   const quick = (params.get('quick') as QuickFilter | null) ?? 'all';
   const sort = (params.get('sort') as LeadSort | null) ?? (aiOn ? 'score' : 'activity');
@@ -201,9 +203,11 @@ export function LeadsPage() {
             <Button icon={UploadSimpleIcon} onClick={() => toast({ tone: 'info', message: t('common.notAvailable') })}>
               {t('leads.import')}
             </Button>
+            <ScoreLeadsButton />
           </>
         }
       />
+      <ScoringStatus />
       <Card className="flex flex-col gap-100 p-200">
         <div className="flex flex-wrap items-center gap-75">
           <label className="flex min-w-card flex-1 items-center gap-75 rounded-8 bg-surface-secondary-subtle px-100 py-75 focus-within:outline-2 focus-within:outline-surface-inverted sm:max-w-card">

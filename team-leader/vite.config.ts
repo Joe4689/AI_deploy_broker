@@ -21,6 +21,7 @@ export default defineConfig({
       VITE_API_MODE: 'mock',
     },
     environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/web/test/setup.ts'],
     css: false,
   },

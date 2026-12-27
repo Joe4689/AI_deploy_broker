@@ -1,6 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AI_SUGGESTION_FIELDS } from '../m1.types';
-import type { AiSuggestionField } from '../m1.types';
+import {
+  AI_SUGGESTION_FIELDS,
+  M1_EXTRACTION_KINDS,
+  M1_PERIODS,
+} from '../m1.types';
+import type {
+  AiSuggestionField,
+  M1ExtractionKind,
+  M1Period,
+} from '../m1.types';
 
 export class AiSuggestionFieldDto {
   @ApiProperty({
@@ -19,6 +27,16 @@ export class AiSuggestionFieldDto {
     description: 'Human-readable label describing the suggestion',
   })
   label!: string;
+
+  @ApiProperty({
+    enum: M1_EXTRACTION_KINDS,
+    description:
+      "explicit: the client's own words. inferred and calculated: for the broker to check first",
+  })
+  extractionKind!: M1ExtractionKind;
+
+  @ApiProperty({ description: "The client's own words", example: 'budget 7' })
+  raw!: string;
 }
 
 export class AiSuggestionDetailDto {
@@ -37,13 +55,21 @@ export class AiSuggestionDetailDto {
     description: 'Unit for numeric values (e.g. EGP), or null',
   })
   unit!: string | null;
+
+  @ApiPropertyOptional({
+    enum: M1_PERIODS,
+    description: 'How often an installment is paid, when the client says it',
+  })
+  period?: M1Period;
 }
 
 export class AiSuggestionAnalysisDto {
   @ApiProperty({ description: 'Message analysis unique identifier (CUID)' })
   analysisId!: string;
 
-  @ApiProperty({ description: 'Analyzed inbound WhatsApp activity identifier (CUID)' })
+  @ApiProperty({
+    description: 'Analyzed inbound WhatsApp activity identifier (CUID)',
+  })
   activityId!: string;
 
   @ApiProperty({ description: 'Timestamp when the analysis was created' })
@@ -93,7 +119,8 @@ export class AiSuggestionAnalysisDto {
     type: String,
     format: 'date-time',
     nullable: true,
-    description: 'When the suggestions were applied or dismissed (null = still pending)',
+    description:
+      'When the suggestions were applied or dismissed (null = still pending)',
   })
   resolvedAt!: Date | null;
 

@@ -141,6 +141,7 @@ try {
 
   console.log('Seeding demo data...');
   execSync('npx prisma db seed', { cwd: backendDir, env, stdio: 'ignore' });
+  execSync('npx ts-node prisma/demo-chats.ts', { cwd: backendDir, env, stdio: 'ignore' });
 
   let m1StatusLine =
     'AI suggestions: off (create ml/m1-fastapi/.venv to enable; see ml/m1-fastapi/README.md)';
