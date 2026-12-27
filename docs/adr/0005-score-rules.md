@@ -4,6 +4,8 @@
 points formula starting at 50, in which all intent points halve every 48 hours. Because the base is 50, a
 fading rejection lifts the lead back to Warm. A test on labelled chats confirmed it.
 
+**Changed later.** [Decision 12](0012-lower-start-and-complaints.md) starts at 40 and separates complaints from opt-outs.
+
 **Decision.** Use the thesis points. Positive points halve every 48 hours. Negative points and details do not
 fade. The formula is plain code in the backend with a version number, and every run saves its inputs.
 

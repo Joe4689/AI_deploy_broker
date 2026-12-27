@@ -2,6 +2,8 @@
 
 Date: 2026-12-25. Status: **approved by the product owner on 2026-12-25**. Progress is in the [roadmap](#12-roadmap).
 Added the same day at the owner's request: the points table can be edited from the site.
+Added on 2026-12-27 at the owner's request: agent notes that move the score, a start of 40, complaints separate from
+opt-outs, and four new slots ([decisions 10 to 12](../adr/README.md)).
 
 One press of **Score leads** reads the client messages that have not been read, then scores the
 leads from 0 to 100. A timer can start the same run later. This plan covers M1 (understanding
@@ -31,6 +33,7 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 - Swapping either model for MARBERTv2 by changing a setting. *Confirmed*
 - Scores from the thesis points tables (Chapter 4, Tables 4.4 and 4.5). *Confirmed*
 - Editing the points table from the site. *Confirmed*
+- Agent notes with tags that move the score. *Confirmed*
 - Score, bucket and top 3 reasons in the lead lists and on the lead page.
 - A timer that starts the same run, built last and switched off by default. *Confirmed*
 - Invented demo chats, written for this project. *Confirmed*
@@ -51,7 +54,7 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 | M1 reads a client message the moment it is logged | It is read on the next press. AI suggestions appear then |
 | A 5-minute job retries failed readings by itself | The next press retries them. The job is removed |
 | M1 falls back to a keyword list when a model fails | No silent fallback: the message stays unread and is retried |
-| M1 knows 10 intents and 11 slots | 24 intents and 13 slots, then 19 ([decision 8](../adr/0008-six-new-slots.md)) |
+| M1 knows 10 intents and 11 slots | 25 intents and 23 slots (decisions [4](../adr/0004-intent-and-slot-list.md), [8](../adr/0008-six-new-slots.md), [10](../adr/0010-short-prices-and-implied-wishes.md) and [12](../adr/0012-lower-start-and-complaints.md)) |
 | M1 has its own WhatsApp demo endpoint | Removed. It is unused, and it would call paid models outside a run |
 | Sample leads carry invented scores | Sample leads start with no score |
 
@@ -72,6 +75,7 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 | F9 | A timer can start runs | With the interval set, a run starts with no press. With it empty, none does |
 | F10 | Nothing is written to a lead's profile without the broker | Suggestions still need **Apply** |
 | F11 | A team leader edits their team's points from the site | The next press scores that team's open leads with the new points, with no new model calls, and no other team changes |
+| F12 | An agent adds a tag to a note and the score changes | The next press counts it, within 20 points for all notes. A tag with the agent's own points counts only after the team leader approves it |
 
 ### Non-functional
 
@@ -234,7 +238,7 @@ M1 has two settings, one per job:
 ## 4. Scoring rules
 
 ```text
-score = clamp(50 + interest + rejections + details + fast reply, 0, 100)
+score = clamp(40 + interest + rejections + details + notes + fast reply, 0, 100)
 ```
 
 Rounded to a whole number, then: **Hot** 70 or more, **Warm** 40 to 69, **Cold** below 40.
@@ -250,15 +254,17 @@ Rounded to a whole number, then: **Hot** 70 or more, **Warm** 40 to 69, **Cold**
 | `price_inquiry` | +10 | `meeting_cancellation` | −10 |
 | `availability` | +10 | `timeline_postponement` | −15 |
 | `financing` | +10 | `not_interested` | −30 |
-| `unit_details_inquiry` | +10 | | |
+| `unit_details_inquiry` | +10 | `broker_complaint` | −10 |
 | `property_search` | +10 | **No points** | |
 | `location_question` | +5 | `other`, `sell_or_trade_in` | 0 |
 | `developer_or_roi_inquiry` | +5 | `listing_forward` | 0 |
 | `follow_up` | +5 | | |
 
-- `opt_out_or_complaint`: score 0, Cold, and marked **do not contact**. It holds until the client later
+- `opt_out`: score 0, Cold, and marked **do not contact**. It holds until the client later
   shows interest again. *Assumed*
 - `wrong_number_or_invalid`: no score, sent to review. It holds in the same way.
+- `broker_complaint`: the team leader also gets a notification, once per message.
+- `timeline_postponement`: the lead scores 35 at most until the client, or an agent's note, shows interest again. *Confirmed*
 
 ### Details (Table 4.5)
 
@@ -270,11 +276,29 @@ Rounded to a whole number, then: **Hot** 70 or more, **Warm** 40 to 69, **Cold**
 | `bedrooms` or `area_m2` | +5 |
 | Most a lead can get from details | +20 |
 
+Details also count when no intent was found. What the client refuses (`excluded`) never counts.
+
+### Agent notes
+
+A note can have one tag ([decision 11](../adr/0011-agent-notes.md)). *Confirmed*
+
+| Tag | Counts as | Tag | Counts as |
+|---|---|---|---|
+| Ready to reserve | `buying_readiness` | Didn't like the unit | `product_or_location_mismatch` |
+| Wants a visit | `viewing_request` | Postponed | `timeline_postponement` |
+| Made an offer | `negotiation` | Bought elsewhere | `not_interested` |
+| Must ask the family | `decision_maker_blocker` | Just a note | Nothing, 0 points |
+
+- A tag has the points of its intent in the team's table. All notes together add or take 20 points at most.
+- An agent can write a new tag. The AI suggests the closest intent and the agent confirms it: no approval needed.
+- An agent can also give a new tag its own points, from −20 to +20. It adds 0 until the team leader approves it, once.
+- The team leader can change, reject or remove the team's tags. An undone note adds 0.
+
 ### Time and repetition
 
 - **Interest halves every 48 hours**, counted from the message: `points × 0.5^(hours / 48)`. *Confirmed*
 - **Rejections do not fade.** *Confirmed.* This differs from Chapter 4, where everything fades and a
-  client who said no drifts back up to 50 ([ADR 5](../adr/0005-score-rules.md)).
+  client who said no drifts back up to where they started ([ADR 5](../adr/0005-score-rules.md)).
 - **Details do not fade.**
 - **Each intent counts once per lead**, at its latest mention. Asking the price five times is +10. *Assumed*
 - **Fast reply is +10** when the client's latest message came within 2 hours of the broker's message
@@ -285,7 +309,7 @@ Rounded to a whole number, then: **Hot** 70 or more, **Warm** 40 to 69, **Cold**
 - A reading where M1 abstained. It is marked for review.
 - Arabizi (Arabic in Latin letters, such as *3ayez*). M1 marks it for review without calling a model,
   because every model tested fails on it. Plain English is scored normally.
-- A lead with no readable client message has **no score**, not 50. *Assumed*
+- A lead with no readable client message has **no score**, not 40. *Assumed*
 
 ### Editing the points
 
@@ -293,8 +317,8 @@ The tables above are the starting points. A settings page changes them ([ADR 7](
 
 - **What can change:** the points of each intent and detail, the most a lead can get from details, and the
   fast reply points. Whole numbers, from −50 to +50 for an intent and from 0 to 50 for the rest. *Assumed*
-- **What cannot:** the starting 50, the Hot and Warm limits, the 48 hours, and the special rules for
-  `opt_out_or_complaint` and `wrong_number_or_invalid`. *Assumed*
+- **What cannot:** the starting 40, the Hot and Warm limits, the 48 hours, the limits for notes and postponed clients,
+  and the special rules for `opt_out` and `wrong_number_or_invalid`. *Assumed*
 - **The sign decides fading.** Positive points fade and negative points stay, also after an edit.
 - **When it applies:** from the next press, to the team's open leads. Messages are not read again, so it costs nothing.
 - **History:** each save is a new version with who and when. A score keeps the version it was made with, so an
@@ -309,13 +333,13 @@ The tables above are the starting points. A settings page changes them ([ADR 7](
 
 | Lead | Calculation | Result |
 |---|---|---|
-| Asks for a viewing now, gives a budget, replied within an hour | 50 + 30 + 10 + 10 | 100, Hot |
-| The same lead after 4 days of silence | 50 + 7.5 + 10 | 68, Warm |
-| "Not interested" 10 days ago, nothing else | 50 − 30 | 20, Cold |
-| Asked the price five times today, no fast reply | 50 + 10 | 60, Warm |
-| Rejected a unit 10 days ago, then asks for a viewing today, no fast reply | 50 + 30 − 10 | 70, Hot |
+| Asks for a viewing now, gives a budget, replied within an hour | 40 + 30 + 10 + 10 | 90, Hot |
+| The same lead after 4 days of silence | 40 + 7.5 + 10 | 58, Warm |
+| "Not interested" 10 days ago, nothing else | 40 − 30 | 10, Cold |
+| Asked the price five times today, no fast reply | 40 + 10 | 50, Warm |
+| Rejected a unit 10 days ago, then asks for a viewing today, no fast reply | 40 + 30 − 10 | 60, Warm |
 
-A quiet lead with no rejection settles at 50 or a little above, so silence alone never makes a lead Cold.
+A quiet lead with no rejection settles at 40 or a little above, so silence alone never makes a lead Cold.
 
 ### Reasons
 
@@ -334,6 +358,7 @@ erDiagram
     scoring_rules |o--o{ lead_scores : "points used"
     users |o--o{ scoring_rules : "saves"
     users |o--o{ scoring_runs : "starts"
+    note_tags |o--o{ activities : "tag of a note"
     scoring_runs {
         string id PK
         string brokerageId FK
@@ -376,6 +401,19 @@ erDiagram
         string savedById FK
         datetime savedAt
     }
+    note_tags {
+        string id PK
+        string brokerageId FK
+        string teamId FK
+        string name "unique per team while in use"
+        string description
+        string intent "or null"
+        int points "the agent's own, or null"
+        string reason
+        enum status "ACTIVE, WAITING, REJECTED, REMOVED"
+        string createdById FK
+        string reviewedById FK
+    }
 ```
 
 - `leads` gains `currentScoreId`. The existing `leads.score` is kept in step with it in the same
@@ -383,13 +421,14 @@ erDiagram
 - `message_analyses` keeps its shape. Its intent and slot values only gain new names.
 - `lead_scores` is add-only. It is the history behind the trend and the training data for M2 V2.
 - `scoring_rules` is add-only too. A team's newest version is the one in use. With no row, the thesis points apply.
+- `activities` gains `readyTag`, `noteTagId`, `undoneAt` and `undoneById`. A note has a ready tag or a team tag, never both.
 - **Constraints:** one `lead_scores` row per run and lead, and one `scoring_rules` row per team and
-  version. All three new tables have `brokerageId`, a
+  version. All four new tables have `brokerageId`, a
   row-level security policy and grants, like every other table.
 - **Indexes:** `scoring_runs (brokerageId, status)`, `scoring_runs (brokerageId, startedAt)`,
   `lead_scores (brokerageId, leadId, scoredAt)`.
 - **Deletes:** deleting a lead deletes its scores. Deleting a user keeps the run without its starter.
-- **Migration:** adds only, so the previous backend version still runs on the new schema. The seed stops
+- **Migrations:** add tables and columns only. One also renames the stored intent `opt_out_or_complaint` to `opt_out`. The seed stops
   writing invented scores.
 - **Backups:** the demo database is temporary. A hosted database needs daily backups, chosen with the
   host. *Open, milestone 5*
@@ -406,6 +445,11 @@ the detailed reference.
 | `GET /scoring-runs/:id` | Anyone the run covers, their team leader, or its starter | The run. `404` for everyone else |
 | `GET /scoring-rules` | Broker, team leader | The points of the caller's team, their version, who saved them and when, and the thesis points |
 | `PUT /scoring-rules` | Team leader | Saves a new version for their team. `400` lists every value out of range. `409` (`RULES_CHANGED`) when someone else saved first |
+| `GET /note-tags` | Broker, team leader | The ready tags with their points, and the team's own tags |
+| `POST /note-tags/match` | Broker, team leader | The intent closest to a new tag, whether the AI is sure, and a similar tag if there is one |
+| `POST /note-tags` | Broker, team leader | Adds a tag. With own points it is `WAITING`. `409` (`TAG_EXISTS`) for a name in use |
+| `PATCH /note-tags/:id`, `DELETE /note-tags/:id` | Team leader | Approves, changes, rejects or removes a tag |
+| `POST /leads/:id/activities/:activityId/undo` | Anyone who can write on the lead | Keeps the note and takes its points away |
 
 | Error on `POST` | Code | Meaning |
 |---|---|---|
@@ -444,17 +488,17 @@ run. `score` stays for existing callers. The lead page also gets the last 7 scor
 
 ```json
 "scoring": {
-  "state": "SCORED", "score": 68, "bucket": "WARM",
+  "state": "SCORED", "score": 58, "bucket": "WARM",
   "reasons": [
     { "code": "detail_budget", "points": 10 },
     { "code": "viewing_request", "points": 7.5, "at": "2026-12-21T16:00:00Z", "activityId": "cm..." }
   ],
-  "scoredAt": "2026-12-25T16:00:09Z", "rulesVersion": "m2-policy-1.0.0", "pointsVersion": 0
+  "scoredAt": "2026-12-25T16:00:09Z", "rulesVersion": "m2-policy-1.1.0", "pointsVersion": 0
 }
 ```
 
-A reason's code is an intent, `detail_budget`, `detail_place`, `detail_propertyType`, `detail_size` or
-`fast_reply`. `pointsVersion` 0 means the thesis points.
+A reason's code is an intent, `detail_budget`, `detail_place`, `detail_propertyType`, `detail_size`,
+`fast_reply`, `note` (with its tag and writer), `notes_limit` or `postponed_limit`. `pointsVersion` 0 means the thesis points.
 
 Both lists gain `bucket=HOT|WARM|COLD`, and `GET /team/leads` also gains `sortBy=score`.
 
@@ -470,7 +514,7 @@ Both lists gain `bucket=HOT|WARM|COLD`, and `GET /team/leads` also gains `sortBy
 - New `abstain_reason` values: `arabizi` and `invalid_output`.
 
 **Jev** gets one yes/no question per intent, all in one request to OpenRouter's Decisions API, with the definitions from the project's
-labelling prompt. An intent passes at 0.70. At most two are kept, following the labelling rules: rejections
+labelling prompt. An intent passes at 0.60. At most two are kept, following the labelling rules: rejections
 first, then the most likely. `other` is dropped when anything else passes. `listing_forward` is not asked.
 
 **GPT** gets the project's slot prompt (`Slot_extraction_Prompt.txt`, with its examples and descriptions) plus a
@@ -481,7 +525,8 @@ it passed. It is not a probability.
 | Check | Confidence | Scores | Offered as a suggestion |
 |---|---:|---|---|
 | Span found, and the rule agrees on the value | 0.90 | Yes | Yes |
-| Span found, no rule to confirm the value | 0.70 | Yes | No |
+| Span found, no rule to confirm the value. Also implied wishes and short prices | 0.70 | Yes | Yes |
+| Amount too small to be right | 0.50 | No | No |
 | Span not in the message | Dropped | No | No |
 
 ## 7. Security and privacy
@@ -584,7 +629,8 @@ Prices were read on 2026-12-25 from [OpenAI](https://developers.openai.com/docs/
 | Risk | Response |
 |---|---|
 | Neither model has been measured on Egyptian real-estate chat | Measure in milestone 2, before any screen is built on them |
-| The 0.70 threshold came from an older Jev version | Recheck it in milestone 2 |
+| The first threshold came from an older Jev version | Rechecked twice. It is 0.60 now |
+| An agent pushes a lead up with notes | 20 points at most, the writer's name on every reason, and undo |
 | A wrong "opt out" sets a good lead to 0 | The reason and its message are shown, and later interest from the client lifts it |
 | Work runs inside the backend, so a restart stops a run | Accepted: messages stay unread and the next press continues. Revisit with several backend servers |
 | The existing limit of 100 requests a minute counts per address, and an office can share one | Progress is polled every 2 seconds and gets its own limit |
@@ -619,6 +665,7 @@ Each milestone is one pull request, shown to the owner before the next begins.
 - [x] English and Arabic text for the reasons
 - [x] Settings page to edit the points
 - [x] Invented demo chats, end-to-end tests, updated demo guide
+- [x] Changes after the audit: short prices, implied wishes, 23 slots, start of 40, complaints, agent notes
 
 **5. Timer and publishing**
 - [ ] Timer, off by default: `SCORING_INTERVAL_MINUTES=300` is every 5 hours

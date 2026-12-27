@@ -48,7 +48,7 @@ Swagger UI : http://localhost:3000/api/docs
 Password   : Demo-xxxxxxxx   (all seeded users)
 Brokers    : broker1.cairo@brokeriq.com, broker2.cairo@brokeriq.com
 Team leader: leader.cairo@brokeriq.com
-AI suggestions: on (M1 at http://127.0.0.1:<port>, read by jev-1.16+q2 and gpt-6-luna+p5)
+AI suggestions: on (M1 at http://127.0.0.1:<port>, read by jev-1.16+q3 and gpt-6-luna+p6)
 ```
 
 `DEMO_PASSWORD=YourChoice npm run demo` picks the password. Ctrl+C stops everything and deletes
@@ -62,7 +62,7 @@ cd team-leader && npm run dev
 
 Open http://localhost:5173 and sign in with a seeded user and the printed password.
 
-## Showing that everything is connected (about 10 minutes)
+## Showing that everything is connected (about 15 minutes)
 
 1. **Swagger (the API itself).** Open http://localhost:3000/api/docs. Every endpoint is listed with
    its request and response. `POST /api/v1/auth/login` with `leader.cairo@brokeriq.com` and the
@@ -82,20 +82,27 @@ Open http://localhost:5173 and sign in with a seeded user and the printed passwo
    detected intents and an **AI suggestion** (villa · Sheikh Zayed · max budget 9M). Press **Apply**: the lead's
    profile updates (the header budget changes).
    Open the lead from **Leads** to see **What he's looking for**: every detail read from the chat, with the client's
-   own words. **See more** opens the rest, from the project and the extras (garden, pool) to the installment with
-   its period.
+   own words. A value that the client did not say outright is labelled, so check it. **See more** lists the details
+   that are still missing.
 6. **The points, as the team leader** (`leader.cairo@brokeriq.com`). **Score points** in the menu lists the points
    of each intent and detail. Change one, for example **Not interested** from -30 to -50, and save. Then press
    **Score leads** in **Team leads**: the scores change, and messages that were already read are not read again.
    **Use the thesis points** brings the original points back. Brokers can see the points of their team but not
    change them.
-7. **Rules on the server.** Apply a budget lower than the lead's minimum → the API refuses (400);
+7. **Agent notes.** As the broker, open a lead → **Notes** and pick a tag such as **Made an offer** → **Save**. The next
+   press of **Score leads** counts it. **New tag** adds one for the team: the AI suggests what it counts as, or the
+   agent sets the points and sends it for approval. As the team leader, the bell shows the waiting tag, and **Score
+   points** has **Approve**, **Reject** and **Change points**. The demo has one tag waiting. **Undo** takes a note's
+   points away.
+8. **A complaint.** Mona El-Sayed complains that nobody answered. After a press, the team leader's bell shows it. A
+   complaint takes 10 points, while "stop messaging me" sets the score to 0 and marks **Do not contact**.
+9. **Rules on the server.** Apply a budget lower than the lead's minimum → the API refuses (400);
    apply twice → 409. A broker never sees the **My team** area.
-8. **Web app as the team leader** (`leader.cairo@brokeriq.com`). Team today, Team leads (tabs with
+10. **Web app as the team leader** (`leader.cairo@brokeriq.com`). Team today, Team leads (tabs with
    live counts), a broker's page, Coaching, Q4 targets. Save a target split that doesn't add up to
    48 → refused. Select a lead → **Let the system assign** → it moves to the next broker in the
    round-robin.
-9. **Tenant isolation.** Sign in as `broker1.alex@brokeriq.com` (another brokerage): none of the
+11. **Tenant isolation.** Sign in as `broker1.alex@brokeriq.com` (another brokerage): none of the
    Cairo data is visible. Postgres row-level security enforces this, not only the UI.
 
 ## What is not connected yet (shown honestly in the UI)
