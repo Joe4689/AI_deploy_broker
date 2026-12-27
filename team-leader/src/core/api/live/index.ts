@@ -12,6 +12,7 @@ import { settings } from './settings';
 import { team } from './team';
 import { units } from './units';
 import { visits } from './visits';
+import { whatsapp } from './whatsapp';
 
 export const liveApi = {
   leads,
@@ -28,4 +29,5 @@ export const liveApi = {
   agenda,
   units,
   team,
+  whatsapp,
 };

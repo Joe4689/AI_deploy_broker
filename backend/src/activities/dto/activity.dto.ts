@@ -6,6 +6,8 @@ import {
   LeadStatus,
   MessageAnalysisStatus,
   NoteTagStatus,
+  TranscriptStatus,
+  VoiceAudioStatus,
 } from '@prisma/client';
 import { READY_TAG_CODES } from '../../scoring/note-tags';
 import type { ReadyTag } from '../../scoring/note-tags';
@@ -63,6 +65,31 @@ export class ActivityTagDto {
     description: 'Only an ACTIVE tag moves the score',
   })
   status!: NoteTagStatus;
+}
+
+export class VoiceNoteDto {
+  @ApiProperty()
+  seconds!: number;
+
+  @ApiProperty({
+    enum: VoiceAudioStatus,
+    description:
+      'SAVED: the sound is at GET /leads/:id/voice-notes/:activityId',
+  })
+  audio!: VoiceAudioStatus;
+
+  @ApiProperty({
+    enum: TranscriptStatus,
+    description:
+      'DONE: the text is in `content`. WAITING: no transcription module has read it yet',
+  })
+  transcript!: TranscriptStatus;
+
+  @ApiProperty({ type: Number, nullable: true, description: '0 to 1' })
+  confidence!: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  transcriber!: string | null;
 }
 
 export class ActivityDto {
@@ -157,6 +184,12 @@ export class ActivityDto {
     description: 'When a NOTE was undone. It no longer moves the score',
   })
   undoneAt?: Date;
+
+  @ApiPropertyOptional({
+    type: () => VoiceNoteDto,
+    description: 'Set on a WHATSAPP activity that is a voice note',
+  })
+  voiceNote?: VoiceNoteDto;
 }
 
 export class AiAnalysisSummaryDto {

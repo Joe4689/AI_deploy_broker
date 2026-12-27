@@ -1005,7 +1005,7 @@ export const templates: Template[] = [
   },
 ];
 
-export const whatsapp: Omit<WhatsAppStatus, 'templates'> = { connected: true, phone: '+201005550101' };
+export const whatsapp: Omit<WhatsAppStatus, 'templates'> = { state: 'connected', phone: '+201005550101' };
 
 export const defaultSettings = (language: 'en' | 'ar'): UserSettings => ({
   language,

@@ -89,7 +89,9 @@ export class FieldCryptoService {
     const ciphertext = Buffer.from(ctB64, 'base64');
 
     if (iv.length !== 12 || tag.length !== 16) {
-      throw new Error('Invalid token: IV must be 12 bytes and tag must be 16 bytes');
+      throw new Error(
+        'Invalid token: IV must be 12 bytes and tag must be 16 bytes',
+      );
     }
 
     const decipher = createDecipheriv('aes-256-gcm', this.encryptionKey, iv);
@@ -101,13 +103,33 @@ export class FieldCryptoService {
     ]).toString('utf8');
   }
 
+  /** Encrypts a file with AES-256-GCM. Output: 12-byte IV, 16-byte tag, then the data. */
+  encryptBytes(plain: Uint8Array): Uint8Array<ArrayBuffer> {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.encryptionKey, iv);
+    const data = Buffer.concat([cipher.update(plain), cipher.final()]);
+    return new Uint8Array(Buffer.concat([iv, cipher.getAuthTag(), data]));
+  }
+
+  decryptBytes(encrypted: Uint8Array): Buffer {
+    const bytes = Buffer.from(encrypted);
+    const decipher = createDecipheriv(
+      'aes-256-gcm',
+      this.encryptionKey,
+      bytes.subarray(0, 12),
+    );
+    decipher.setAuthTag(bytes.subarray(12, 28));
+    return Buffer.concat([
+      decipher.update(bytes.subarray(28)),
+      decipher.final(),
+    ]);
+  }
+
   /**
    * Computes HMAC-SHA256 hex blind index for exact search.
    */
   blindIndex(value: string): string {
-    return createHmac('sha256', this.blindIndexKey)
-      .update(value)
-      .digest('hex');
+    return createHmac('sha256', this.blindIndexKey).update(value).digest('hex');
   }
 
   /**

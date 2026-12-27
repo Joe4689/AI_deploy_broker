@@ -5,6 +5,7 @@ import { getMockMode } from '@/core/api';
 import type { CopilotScreen } from '@/core/types';
 import { useOverlays } from '../../app/OverlayProvider';
 import { useLead } from '../../data/hooks';
+import { useLiveUpdates } from '../../data/useLiveUpdates';
 import { useHotkey } from '../../hooks/misc';
 import { useLocale, useT } from '../../i18n/LocaleProvider';
 import { cn } from '../../lib/cn';
@@ -53,6 +54,7 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const handle = [...matches].reverse().find((m) => (m.handle as RouteHandle | undefined)?.screen)?.handle as RouteHandle | undefined;
   const screen = handle?.screen ?? 'today';
+  useLiveUpdates();
 
   useHotkey(
     'k',

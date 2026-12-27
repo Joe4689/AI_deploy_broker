@@ -6,6 +6,8 @@ import {
   LeadStatus,
   NoteTagStatus,
   Prisma,
+  TranscriptStatus,
+  VoiceAudioStatus,
 } from '@prisma/client';
 import type { ReadyTag } from '../../scoring/note-tags';
 import {
@@ -44,6 +46,14 @@ export interface ActivityPrismaEntity {
   readyTag?: string | null;
   noteTag?: { id: string; name: string; status: NoteTagStatus } | null;
   undoneAt?: Date | null;
+  voiceNote?: {
+    seconds: number;
+    audioStatus: VoiceAudioStatus;
+    transcriptStatus: TranscriptStatus;
+    confidence: number | null;
+    transcriberVersion: string | null;
+    createdAt: Date;
+  } | null;
 }
 
 /** Relations loaded for every activity returned as an ActivityDto. */
@@ -52,7 +62,21 @@ export const ACTIVITY_INCLUDE = {
   fromUser: { select: { id: true, fullName: true } },
   toUser: { select: { id: true, fullName: true } },
   noteTag: { select: { id: true, name: true, status: true } },
+  // Without the sound itself
+  voiceNote: {
+    select: {
+      seconds: true,
+      audioStatus: true,
+      transcriptStatus: true,
+      confidence: true,
+      transcriberVersion: true,
+      createdAt: true,
+    },
+  },
 } satisfies Prisma.ActivityInclude;
+
+// A download still open after this ended with its server
+const SAVING_LIMIT_MS = 2 * 60_000;
 
 @Injectable()
 export class ActivityMapper {
@@ -90,6 +114,7 @@ export class ActivityMapper {
         : {}),
       ...tagOf(activity),
       ...(activity.undoneAt ? { undoneAt: activity.undoneAt } : {}),
+      ...voiceNoteOf(activity),
     };
   }
 
@@ -117,4 +142,24 @@ function tagOf({
     };
   }
   return noteTag ? { tag: { code: null, ...noteTag } } : {};
+}
+
+function voiceNoteOf({
+  voiceNote,
+}: ActivityPrismaEntity): Pick<ActivityDto, 'voiceNote'> {
+  if (!voiceNote) {
+    return {};
+  }
+  const wasLeft =
+    voiceNote.audioStatus === VoiceAudioStatus.SAVING &&
+    voiceNote.createdAt.getTime() < Date.now() - SAVING_LIMIT_MS;
+  return {
+    voiceNote: {
+      seconds: voiceNote.seconds,
+      audio: wasLeft ? VoiceAudioStatus.FAILED : voiceNote.audioStatus,
+      transcript: voiceNote.transcriptStatus,
+      confidence: voiceNote.confidence,
+      transcriber: voiceNote.transcriberVersion,
+    },
+  };
 }

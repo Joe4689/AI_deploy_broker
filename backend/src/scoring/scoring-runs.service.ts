@@ -18,7 +18,6 @@ import {
 import { M1Client } from '../m1/m1.client';
 import {
   MessageAnalysisService,
-  ReadOutcome,
   UnreadMessage,
 } from '../m1/message-analysis.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -30,9 +29,10 @@ type Actor = Pick<User, 'id' | 'role' | 'brokerageId'>;
 
 export const MESSAGES_PER_RUN = 200;
 const READERS = 5;
-const RETRY_DELAY_MS = 500;
 const FAILURES_BEFORE_STOP = 5;
 const HEARTBEAT_MS = 15_000;
+// A single lead, scored when a WhatsApp message arrives, is not a run that people start or follow
+const PRESS_OR_TIMER = { not: ScoringTrigger.MESSAGE };
 // A run with no heartbeat for this long died with its server
 const DEAD_AFTER_MS = 2 * 60_000;
 
@@ -81,7 +81,7 @@ export class ScoringRunsService implements OnModuleDestroy {
   /** GET /scoring-runs/latest */
   async getLatest(user: Actor): Promise<ScoringRunDto | null> {
     const run = await this.prisma.tenant.scoringRun.findFirst({
-      where: { assigneeIds: { has: user.id } },
+      where: { assigneeIds: { has: user.id }, trigger: PRESS_OR_TIMER },
       orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
     });
     return run && toDto(run);
@@ -131,6 +131,7 @@ export class ScoringRunsService implements OnModuleDestroy {
 
     const now = new Date();
     const overlapping: Prisma.ScoringRunWhereInput = {
+      trigger: PRESS_OR_TIMER,
       status: ScoringRunStatus.RUNNING,
       assigneeIds: { hasSome: assigneeIds },
     };
@@ -256,7 +257,11 @@ export class ScoringRunsService implements OnModuleDestroy {
         if (!message) {
           return;
         }
-        const outcome = await this.readWithOneRetry(run.brokerageId, message);
+        const outcome = await this.messageAnalysisService.readWithOneRetry(
+          run.brokerageId,
+          message,
+          () => this.stopping,
+        );
         if (outcome.result === 'UNREAD') {
           error = outcome.code;
           failuresInARow += outcome.needsFixing ? FAILURES_BEFORE_STOP : 1;
@@ -278,21 +283,6 @@ export class ScoringRunsService implements OnModuleDestroy {
       error,
       ...(providers ? { providers } : {}),
     };
-  }
-
-  private async readWithOneRetry(
-    brokerageId: string,
-    message: UnreadMessage,
-  ): Promise<ReadOutcome> {
-    const first = await this.messageAnalysisService.read(brokerageId, message);
-    if (first.result !== 'UNREAD' || first.needsFixing || this.stopping) {
-      return first;
-    }
-    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-    return this.messageAnalysisService.read(brokerageId, {
-      id: message.id,
-      attempts: first.attempts,
-    });
   }
 }
 

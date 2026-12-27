@@ -101,7 +101,7 @@ export function Composer({ lead, project, window: w, templates, draft, inserted 
   const fill = (tpl: Template) => (project ? fillTemplate(tpl, lead, project, settings.addressAs) : tpl.body);
   const done = () => {
     invalidate(keys.messages(lead.id), keys.inbox, keys.lead(lead.id), keys.leads, keys.queue, keys.today);
-    toast({ message: t('chat.composer.sent') });
+    toast({ message: isMockApi ? t('chat.composer.sent') : t('chat.composer.saved') });
   };
 
   const sendText = async () => {
@@ -139,7 +139,13 @@ export function Composer({ lead, project, window: w, templates, draft, inserted 
 
   return (
     <div className="flex flex-col gap-100 border-t border-border-primary px-300 py-200">
-      {isMockApi ? <ReplyWindowBar window={w} /> : null}
+      {isMockApi ? (
+        <ReplyWindowBar window={w} />
+      ) : (
+        <Text variant="caption5" tone="tertiary">
+          {t('chat.composer.notSent')}
+        </Text>
+      )}
       {showDraft && draft ? (
         <CopilotDraft
           draft={draft}

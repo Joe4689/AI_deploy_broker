@@ -1,7 +1,7 @@
 import { getDb, updateDb } from '../mocks/db';
-import { read, write } from '../mocks/flags';
-import { templates, user, whatsapp } from '../mocks/seed';
-import type { CurrentUser, UserSettings, WhatsAppStatus } from '../types';
+import { write } from '../mocks/flags';
+import { user } from '../mocks/seed';
+import type { CurrentUser, UserSettings } from '../types';
 import { copy } from './shared';
 
 type SettingsPatch = Partial<Omit<UserSettings, 'notifications' | 'numerals' | 'priceStyle'>> & {
@@ -38,7 +38,6 @@ export const settings = {
       };
       return copy(db.settings);
     }),
-  whatsapp: (): Promise<WhatsAppStatus> => read(() => ({ ...whatsapp, templates: copy(templates) })),
   me: (): Promise<CurrentUser> => write(() => copy(user)),
   meSync: (): CurrentUser => copy(user),
 };

@@ -1,5 +1,7 @@
 # 2. Read and score on a button press, with a timer later
 
+> Since [13](0013-live-whatsapp-with-baileys.md), messages that arrive from WhatsApp are read and scored at once.
+
 **Context.** The thesis design processes messages in a batch every 5 hours. The demo needs a visible,
 immediate result. Today M1 reads each message as it is logged.
 

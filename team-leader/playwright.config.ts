@@ -21,8 +21,8 @@ export default defineConfig({
       url: 'http://localhost:3000/api/docs',
       timeout: 120_000,
       gracefulShutdown: { signal: 'SIGINT', timeout: 10_000 },
-      // Set here so that a key in ml/m1-fastapi/.env is never used by a test
-      env: { DEMO_PASSWORD, M1_INTENT_PROVIDER: 'keywords', M1_SLOT_PROVIDER: 'rules' },
+      // Set here so that a key in ml/m1-fastapi/.env, or a real WhatsApp number, is never used by a test
+      env: { DEMO_PASSWORD, M1_INTENT_PROVIDER: 'keywords', M1_SLOT_PROVIDER: 'rules', WHATSAPP_PROVIDER: 'simulated' },
     },
     { command: 'npm run dev', url: 'http://localhost:5173' },
   ],

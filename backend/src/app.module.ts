@@ -27,6 +27,8 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { CoachingModule } from './coaching/coaching.module';
 import { TeamModule } from './team/team.module';
 import { UsersModule } from './users/users.module';
+import { LiveModule } from './live/live.module';
+import { WhatsappModule } from './whatsapp/whatsapp.module';
 import { ScheduleModule } from '@nestjs/schedule';
 
 @Module({
@@ -58,6 +60,8 @@ import { ScheduleModule } from '@nestjs/schedule';
     ActivitiesModule,
     M1Module,
     ScoringModule,
+    LiveModule,
+    WhatsappModule,
     FollowUpsModule,
     PropertiesModule,
     SiteVisitsModule,

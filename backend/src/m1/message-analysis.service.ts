@@ -22,6 +22,8 @@ import {
 } from './m1.types';
 import { buildRedactTerms } from './redact-terms';
 
+const RETRY_DELAY_MS = 500;
+
 /** What M1 reads: a client's WhatsApp message with text. */
 export const CLIENT_MESSAGE = {
   type: ActivityType.WHATSAPP,
@@ -57,8 +59,8 @@ export class MessageAnalysisService {
   ) {}
 
   /**
-   * Creates the PENDING row inside the caller's activity transaction. The next scoring run reads
-   * it. Returns null when M1 is off.
+   * Creates the PENDING row inside the caller's activity transaction. A scoring run reads it, or
+   * LiveScoringService when it came from WhatsApp. Returns null when M1 is off.
    */
   async createPending(
     tx: Prisma.TransactionClient,
@@ -145,6 +147,20 @@ export class MessageAnalysisService {
         needsFixing: false,
       };
     }
+  }
+
+  /** A short hiccup of a model is common, so an unread message gets one more try. */
+  async readWithOneRetry(
+    brokerageId: string,
+    message: Pick<UnreadMessage, 'id' | 'attempts'>,
+    isStopping: () => boolean,
+  ): Promise<ReadOutcome> {
+    const first = await this.read(brokerageId, message);
+    if (first.result !== 'UNREAD' || first.needsFixing || isStopping()) {
+      return first;
+    }
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    return this.read(brokerageId, { id: message.id, attempts: first.attempts });
   }
 
   /**

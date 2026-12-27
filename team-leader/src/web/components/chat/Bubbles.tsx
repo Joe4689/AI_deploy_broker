@@ -19,7 +19,7 @@ import {
   XIcon,
 } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { api } from '@/core/api';
+import { api, isMockApi } from '@/core/api';
 import { parse } from '@/core/logic/dates';
 import type { IntentCode, Lead, Match, Message, Project, ReactionKind, Unit } from '@/core/types';
 import { invalidate } from '../../hooks/useResource';
@@ -134,30 +134,69 @@ export function IntentChips({ message, ctx }: { message: Message; ctx: DescribeC
 
 /* ------------------------------------------------------------------ Voice note */
 
+/** Plays the sound. In the mock, which has none, only the progress moves. */
+function useVoicePlayer(message: Message) {
+  const [playing, setPlaying] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const duration = message.voice?.durationSec ?? 0;
+
+  useEffect(
+    () => () => {
+      audio.current?.pause();
+      if (audio.current) URL.revokeObjectURL(audio.current.src);
+      audio.current = null;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!playing || !isMockApi) return;
+    const timer = window.setInterval(() => {
+      setProgress((p) => {
+        const next = p + 0.25 / Math.max(1, duration);
+        if (next < 1) return next;
+        setPlaying(false);
+        return 0;
+      });
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [playing, duration]);
+
+  const load = async () => {
+    const element = new Audio(URL.createObjectURL(await api.messages.voice(message.leadId, message.id)));
+    element.onplay = () => setPlaying(true);
+    element.onpause = () => setPlaying(false);
+    element.onended = () => setProgress(0);
+    element.ontimeupdate = () => setProgress(Math.min(1, element.currentTime / Math.max(1, duration)));
+    audio.current = element;
+    return element;
+  };
+
+  const toggle = async () => {
+    if (isMockApi) return setPlaying((p) => !p);
+    if (playing) return audio.current?.pause();
+    setLoading(true);
+    setFailed(false);
+    try {
+      await (audio.current ?? (await load())).play();
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+  return { playing, loading, progress, failed, toggle };
+}
+
 export function VoiceNote({ message, ctx }: { message: Message; ctx: DescribeCtx }) {
   const t = useT();
   const toast = useToast();
-  const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const timer = useRef<number | null>(null);
+  const { playing, loading, progress, failed: cannotPlay, toggle } = useVoicePlayer(message);
   const duration = message.voice?.durationSec ?? 0;
-
-  useEffect(() => {
-    if (!playing) return;
-    timer.current = window.setInterval(() => {
-      setProgress((p) => {
-        const next = p + 0.25 / Math.max(1, duration);
-        if (next >= 1) {
-          setPlaying(false);
-          return 0;
-        }
-        return next;
-      });
-    }, 250);
-    return () => {
-      if (timer.current) window.clearInterval(timer.current);
-    };
-  }, [playing, duration]);
+  const audio = message.voice?.audio ?? 'saved';
 
   const transcript = message.transcript;
   const failed = transcript?.status === 'unavailable';
@@ -172,12 +211,18 @@ export function VoiceNote({ message, ctx }: { message: Message; ctx: DescribeCtx
         <button
           type="button"
           aria-label={playing ? t('chat.voice.pause') : t('chat.voice.play')}
-          onClick={() => setPlaying((p) => !p)}
-          className="inline-flex size-avatar-sm shrink-0 items-center justify-center rounded-full bg-action-primary text-icon-inverted hover:bg-action-primary-hover"
+          onClick={() => void toggle()}
+          disabled={audio !== 'saved' || loading}
+          className="inline-flex size-avatar-sm shrink-0 items-center justify-center rounded-full bg-action-primary text-icon-inverted hover:bg-action-primary-hover disabled:bg-action-primary-disabled"
         >
           <Icon icon={playing ? PauseIcon : PlayIcon} size={16} tone="inverted" weight="fill" />
         </button>
         <span aria-hidden="true" className="flex h-300 flex-1 items-center gap-25" dir="ltr">
+          {bars.length === 0 ? (
+            <span className="h-50 w-full overflow-hidden rounded-full bg-border-primary">
+              <span className="block h-full rounded-full bg-action-primary" style={{ width: `${Math.round(progress * 100)}%` }} />
+            </span>
+          ) : null}
           {bars.map((h, i) => (
             <span key={i} className={cn('w-bar3 rounded-full', i / bars.length < progress ? 'bg-action-primary' : 'bg-icon-subtle')} style={{ height: `${Math.round(h * 100)}%` }} />
           ))}
@@ -186,15 +231,24 @@ export function VoiceNote({ message, ctx }: { message: Message; ctx: DescribeCtx
           {message.voice?.noisy ? t('chat.voice.noisy', { duration: durationLabel }) : durationLabel}
         </Text>
       </div>
-      {failed ? (
+      {audio !== 'saved' || cannotPlay ? (
+        <Text variant="caption2" tone="secondary" role="status">
+          {audio === 'saving' ? t('chat.voice.saving') : audio === 'failed' ? t('chat.voice.notSaved') : t('chat.voice.cannotPlay')}
+        </Text>
+      ) : null}
+      {message.voice?.notTranscribed ? (
+        <Text variant="caption2" tone="tertiary">
+          {t('chat.voice.notTranscribed')}
+        </Text>
+      ) : failed ? (
         <div className="flex flex-col items-start gap-75">
           <div className="flex w-full items-center gap-50 rounded-8 bg-surface-warning-subtle px-100 py-75">
             <Icon icon={WarningCircleIcon} size={16} tone="warning" />
             <Text variant="caption2" tone="warning">
-              {t('chat.voice.failed')}
+              {isMockApi ? t('chat.voice.failed') : t('chat.voice.failedListen')}
             </Text>
           </div>
-          <Popover
+          {isMockApi ? <Popover
             role="menu"
             label={t('chat.voice.tagManually')}
             trigger={(props) => (
@@ -219,7 +273,7 @@ export function VoiceNote({ message, ctx }: { message: Message; ctx: DescribeCtx
                 </MenuItem>
               ))
             }
-          </Popover>
+          </Popover> : null}
         </div>
       ) : pending ? (
         <div role="status" className="flex flex-col gap-50 rounded-8 bg-ai-surface px-100 py-75">

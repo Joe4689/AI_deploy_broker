@@ -22,6 +22,7 @@ export interface RequestOptions {
   query?: QueryParams;
   skipAuth?: boolean;
   retryOn401?: boolean;
+  signal?: AbortSignal;
 }
 
 export interface HttpClientConfig {
@@ -80,7 +81,8 @@ export function createHttpClient(config: HttpClientConfig) {
   const baseUrl = config.baseUrl ?? '/api/v1';
   const fetchFn = config.fetchImpl ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
 
-  async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+  /** The answer as it is, for a file or a stream. Signs in again when needed, and throws for an error status. */
+  async function open(method: string, path: string, options: RequestOptions = {}): Promise<Response> {
     const url = buildUrl(baseUrl, path, options.query);
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (options.body !== undefined) {
@@ -95,13 +97,14 @@ export function createHttpClient(config: HttpClientConfig) {
       method,
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: options.signal,
     });
 
     if (response.status === 401 && !options.skipAuth) {
       if (options.retryOn401 !== false) {
         const refreshed = await config.onUnauthorized();
         if (refreshed) {
-          return request<T>(method, path, { ...options, retryOn401: false });
+          return open(method, path, { ...options, retryOn401: false });
         }
       }
       config.onSessionExpired();
@@ -110,6 +113,7 @@ export function createHttpClient(config: HttpClientConfig) {
       throw new ApiError(401, err.message, err.code, err.details);
     }
 
+    if (response.ok) return response;
     const payload = await parseBody(response);
 
     if (response.status === 404) {
@@ -117,15 +121,16 @@ export function createHttpClient(config: HttpClientConfig) {
       throw new NotFoundError(err.message);
     }
 
-    if (!response.ok) {
-      const err = extractError(response.status, payload, response.statusText || `HTTP ${response.status}`);
-      throw new ApiError(response.status, err.message, err.code, err.details);
-    }
+    const err = extractError(response.status, payload, response.statusText || `HTTP ${response.status}`);
+    throw new ApiError(response.status, err.message, err.code, err.details);
+  }
 
-    return payload as T;
+  async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+    return (await parseBody(await open(method, path, options))) as T;
   }
 
   return {
+    open,
     request,
     get: <T>(path: string, query?: QueryParams, options?: Omit<RequestOptions, 'query' | 'body'>) => request<T>('GET', path, { ...options, query }),
     post: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'body'>) => request<T>('POST', path, { ...options, body }),

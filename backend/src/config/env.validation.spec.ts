@@ -53,6 +53,22 @@ describe('env validation: bounds and production rules', () => {
     );
   });
 
+  it('refuses simulated WhatsApp in production only', () => {
+    const simulated = { WHATSAPP_PROVIDER: 'simulated' };
+    expect(validate({ ...base, ...simulated }).WHATSAPP_PROVIDER).toBe(
+      'simulated',
+    );
+    expect(() => validate({ ...prod, ...simulated })).toThrow(
+      /WHATSAPP_PROVIDER=simulated/,
+    );
+  });
+
+  it('leaves WhatsApp off when WHATSAPP_PROVIDER is empty', () => {
+    expect(
+      validate({ ...base, WHATSAPP_PROVIDER: '' }).WHATSAPP_PROVIDER,
+    ).toBeUndefined();
+  });
+
   it('accepts sslmode=verify-ca in production', () => {
     expect(() =>
       validate({

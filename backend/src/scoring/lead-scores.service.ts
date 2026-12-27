@@ -6,10 +6,15 @@ import {
   NoteTagStatus,
   Prisma,
   ScoringRun,
+  ScoringRunStatus,
+  ScoringTrigger,
 } from '@prisma/client';
+import { ACTIVE_LEAD_STATUSES } from '../leads/utils/lead-transition.util';
+import { CLIENT_MESSAGE } from '../m1/message-analysis.service';
 import { M1Intent, SUGGESTION_CONFIDENCE_FLOOR } from '../m1/m1.types';
 import { parseStoredSlots } from '../m1/stored-slots';
 import { PrismaService } from '../prisma/prisma.service';
+import { ScoringProvidersDto } from './dto/scoring-run.dto';
 import { isPointsIntent, READY_TAGS, ReadyTag } from './note-tags';
 import {
   ClientMessage,
@@ -108,6 +113,63 @@ export class LeadScoresService {
       await onScored(result.scored);
     }
     return { scored, notUpdated };
+  }
+
+  /** Right after a WhatsApp message was read. False when a message is still unread, or the lead is closed. */
+  async scoreOneLead(
+    brokerageId: string,
+    leadId: string,
+    providers: ScoringProvidersDto | null,
+  ): Promise<boolean> {
+    return this.prisma.tenantTransactionFor(brokerageId, async (tx) => {
+      // Two readings that end together: the second one waits, and then sees both
+      await tx.$executeRaw`SELECT id FROM leads WHERE id = ${leadId} FOR NO KEY UPDATE`;
+      const where: Prisma.LeadWhereInput = {
+        id: leadId,
+        status: { in: [...ACTIVE_LEAD_STATUSES] },
+        // The same test as hasUnreadMessage, before a run is made for nothing
+        activities: {
+          none: {
+            ...CLIENT_MESSAGE,
+            OR: [
+              { messageAnalysis: null },
+              { messageAnalysis: { status: MessageAnalysisStatus.PENDING } },
+            ],
+          },
+        },
+      };
+      const lead = await tx.lead.findFirst({
+        where,
+        select: { assignedToId: true },
+      });
+      if (!lead) {
+        return false;
+      }
+      const run = await tx.scoringRun.create({
+        data: {
+          brokerageId,
+          trigger: ScoringTrigger.MESSAGE,
+          assigneeIds: lead.assignedToId ? [lead.assignedToId] : [],
+          status: ScoringRunStatus.COMPLETED,
+          messagesTotal: 1,
+          messagesRead: providers ? 1 : 0,
+          messagesFailed: providers ? 0 : 1,
+          leadsTotal: 1,
+          leadsScored: 1,
+          ...(providers
+            ? {
+                providers: {
+                  intents: providers.intents,
+                  slots: providers.slots,
+                },
+              }
+            : {}),
+          finishedAt: new Date(),
+        },
+      });
+      const { scored } = await this.scoreBatch(tx, run, { id: leadId });
+      return scored > 0;
+    });
   }
 
   private async scoreBatch(

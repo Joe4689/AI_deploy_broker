@@ -17,8 +17,9 @@ import { settings } from './settings';
 import { team } from './team';
 import { units } from './units';
 import { visits } from './visits';
+import { whatsapp } from './whatsapp';
 
-const mockApi = { leads, messages, calls, visits, matches, corrections, copilot, metrics, settings, scoring, noteTags, agenda, units, team };
+const mockApi = { leads, messages, calls, visits, matches, corrections, copilot, metrics, settings, scoring, noteTags, agenda, units, team, whatsapp };
 
 export type Api = typeof mockApi;
 

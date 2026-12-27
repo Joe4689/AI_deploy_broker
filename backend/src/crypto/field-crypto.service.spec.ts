@@ -65,7 +65,9 @@ describe('FieldCryptoService', () => {
       const plaintext = '+201011112233';
       const token = service.encrypt(plaintext);
 
-      expect(token).toMatch(/^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/);
+      expect(token).toMatch(
+        /^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/,
+      );
       const decrypted = service.decrypt(token);
       expect(decrypted).toBe(plaintext);
     });
@@ -185,6 +187,23 @@ describe('FieldCryptoService', () => {
       expect(service.normalizeEmail('ahmed.zaki@BROKERIQ.com')).toBe(
         'ahmed.zaki@brokeriq.com',
       );
+    });
+  });
+
+  describe('File encryption', () => {
+    it('gives the same bytes back, and stores other ones', () => {
+      const service = createService();
+      const sound = Buffer.from([0, 1, 2, 255, 254, 0]);
+      const stored = service.encryptBytes(sound);
+      expect(Buffer.from(stored).includes(sound)).toBe(false);
+      expect(service.decryptBytes(stored)).toEqual(sound);
+    });
+
+    it('refuses bytes that were changed', () => {
+      const service = createService();
+      const stored = service.encryptBytes(Buffer.from('sound'));
+      stored[stored.length - 1] ^= 1;
+      expect(() => service.decryptBytes(stored)).toThrow();
     });
   });
 });

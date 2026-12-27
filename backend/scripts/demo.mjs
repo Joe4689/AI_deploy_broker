@@ -1,10 +1,14 @@
 // Local demo: boots a throwaway PostgreSQL (embedded-postgres, already a dev dependency),
 // applies the migrations, seeds the demo brokerages, and runs the built API with Swagger.
-// Nothing is installed system-wide and nothing persists: every run starts from a fresh seed.
+// Nothing is installed system-wide, and every run starts from a fresh seed.
 //
 //   npm run demo                      -> http://localhost:3000/api/docs
 //   PORT=4000 npm run demo            -> another API port
 //   DEMO_PASSWORD=... npm run demo    -> choose the seeded users' password (else a random one)
+//   WHATSAPP_PROVIDER=simulated npm run demo -> WhatsApp without a phone (docs/DEMO.md)
+//
+// One thing outlives a run: backend/.whatsapp keeps the WhatsApp logins, so that a restart needs no new
+// QR scan. Whoever has that folder can use the linked number.
 //
 // Contract uploads answer 503 unless STORAGE_* variables are set (see .env.example).
 
@@ -127,6 +131,9 @@ try {
     FIELD_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
     BLIND_INDEX_KEY: randomBytes(32).toString('base64'),
     SEED_USER_PASSWORD: userPassword,
+    // An empty WHATSAPP_PROVIDER turns WhatsApp off
+    WHATSAPP_PROVIDER: process.env.WHATSAPP_PROVIDER ?? 'baileys',
+    WHATSAPP_SESSION_DIR: process.env.WHATSAPP_SESSION_DIR || join(backendDir, '.whatsapp'),
   };
 
   console.log('Applying migrations...');
@@ -212,6 +219,7 @@ BrokerIQ demo is starting on http://localhost:${apiPort}
   Team leader: leader.cairo@brokeriq.com
   Other brokerage (for the isolation check): broker1.alex@brokeriq.com
   ${m1StatusLine}
+  WhatsApp   : ${env.WHATSAPP_PROVIDER ? `connect a spare number in Settings (${env.WHATSAPP_PROVIDER})` : 'off'}
 
 In Swagger: POST /api/v1/auth/login, copy accessToken, click "Authorize".
 Press Ctrl+C to stop; the temporary database is deleted.
