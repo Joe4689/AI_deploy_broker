@@ -21,6 +21,7 @@ import { useNow } from '../../hooks/misc';
 import { invalidate } from '../../hooks/useResource';
 import { useLocale, useT } from '../../i18n/LocaleProvider';
 import { useDescribe } from '../../lib/useDescribe';
+import { NotesPanel } from '../notes/NotesPanel';
 
 type Tab = 'conversation' | 'activity' | 'calls' | 'notes';
 
@@ -133,7 +134,7 @@ function Conversation({ lead }: { lead: Lead }) {
   // Show what will be written to the lead, in the reader's language
   const suggestionValue = (f: AiSuggestionItem['suggestions'][number]): string => {
     if (f.field === 'budgetMax' && typeof f.value === 'number') return ctx.fmt.price(f.value);
-    if (f.field === 'propertyType') return t(`unitType.${String(f.value).toLowerCase()}`, { defaultValue: String(f.value) });
+    if (f.field === 'propertyType') return t(`propertyKind.${String(f.value).toLowerCase()}`, { defaultValue: String(f.value) });
     const area = toAreaKey(String(f.value));
     return area ? t(`area.${area}`) : String(f.value);
   };
@@ -217,6 +218,7 @@ function Conversation({ lead }: { lead: Lead }) {
                   {s.suggestions.map((f) => (
                     <Tag key={f.field} tone="neutral">
                       {t(`chat.aiSuggestions.field.${f.field}`)} · {suggestionValue(f)}
+                      {f.extractionKind === 'explicit' ? null : ` · ${t(`chatDetail.kind.${f.extractionKind}`)}`}
                     </Tag>
                   ))}
                 </div>
@@ -346,47 +348,6 @@ function CallsPanel({ lead }: { lead: Lead }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function NotesPanel({ lead }: { lead: Lead }) {
-  const t = useT();
-  const ctx = useDescribe();
-  const toast = useToast();
-  const [text, setText] = useState('');
-  const save = () => {
-    if (!text.trim()) return;
-    void api.leads.addNote(lead.id, text.trim()).then(() => {
-      setText('');
-      toast({ message: t('workspace.noteSaved') });
-      invalidate(keys.lead(lead.id));
-    });
-  };
-  return (
-    <div className="flex flex-col gap-200 px-300 py-300">
-      <TextArea label={t('workspace.addNote')} rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('workspace.notePlaceholder')} dir="auto" />
-      <Button variant="primary" size="sm" className="self-end" onClick={save} disabled={!text.trim()}>
-        {t('common.save')}
-      </Button>
-      {lead.notes.length === 0 ? (
-        <Text variant="body6" tone="secondary">
-          {t('workspace.notesEmpty')}
-        </Text>
-      ) : (
-        <ul className="flex flex-col gap-100">
-          {lead.notes.map((n) => (
-            <li key={n.id} className="rounded-12 bg-surface-primary px-200 py-100">
-              <Text as="p" variant="body6" dir="auto" className="text-start">
-                {n.text}
-              </Text>
-              <Text variant="caption5" tone="tertiary">
-                {ctx.fmt.weekdayDayMonth(parse(n.createdAt))}
-              </Text>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   );
 }
 

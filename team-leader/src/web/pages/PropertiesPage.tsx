@@ -172,7 +172,7 @@ export function PropertiesPage() {
             }}
           />
           <FilterMenu label={t('properties.anyArea')} anyLabel={t('properties.anyArea')} value={filters.area} valueLabel={filters.area ? t(`area.${filters.area}`) : undefined} options={AREAS.map((a) => ({ value: a, label: t(`area.${a}`) }))} onChange={(v) => set({ area: v })} />
-          <FilterMenu label={t('properties.anyType')} anyLabel={t('properties.anyType')} value={filters.unitType} valueLabel={filters.unitType ? t(`unitType.${filters.unitType}`) : undefined} options={TYPES.map((x) => ({ value: x, label: t(`unitType.${x}`) }))} onChange={(v) => set({ type: v })} />
+          <FilterMenu label={t('properties.anyType')} anyLabel={t('properties.anyType')} value={filters.unitType} valueLabel={filters.unitType ? t(`propertyKind.${filters.unitType}`) : undefined} options={TYPES.map((x) => ({ value: x, label: t(`propertyKind.${x}`) }))} onChange={(v) => set({ type: v })} />
           <FilterMenu
             label={t('properties.anyBeds')}
             anyLabel={t('properties.anyBeds')}

@@ -11,6 +11,16 @@ export function useNow(intervalMs = 30_000): Date {
   return value;
 }
 
+/** `value`, once it has stayed the same for a moment. For a request per search text, not per letter. */
+export function useSettled<T>(value: T, delayMs = 300): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const id = window.setTimeout(() => setSettled(value), delayMs);
+    return () => window.clearTimeout(id);
+  }, [value, delayMs]);
+  return settled;
+}
+
 /** True when the OS asks for reduced motion. */
 export function useReducedMotion(): boolean {
   const query = '(prefers-reduced-motion: reduce)';

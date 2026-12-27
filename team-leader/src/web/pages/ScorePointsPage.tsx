@@ -11,6 +11,7 @@ import { Card, ErrorState, PageHeader, Skeleton } from '../components/ui/Display
 import { Input } from '../components/ui/Field';
 import { useToast } from '../components/ui/Toast';
 import { keys, useScoringRules } from '../data/hooks';
+import { NoteTagsCard } from '../features/notes/NoteTagsCard';
 import { invalidate } from '../hooks/useResource';
 import { useT } from '../i18n/LocaleProvider';
 import { signedPoints } from '../lib/describe';
@@ -190,6 +191,7 @@ export function ScorePointsPage() {
       ) : (
         <PointsEditor key={rules.version} rules={rules} />
       )}
+      <NoteTagsCard />
     </>
   );
 }

@@ -15,6 +15,7 @@ const detail = (name: ChatDetail['name'], value: ChatDetail['value'], patch: Par
   words: 'كلام العميل',
   confidence: 0.9,
   needsReview: false,
+  extractionKind: 'explicit',
   at: nowIso(),
   messageId: `message-${name}`,
   ...patch,
@@ -45,7 +46,7 @@ afterEach(() => {
 });
 
 describe("What he's looking for", () => {
-  it('shows every detail of the chat, with the rest behind See more', async () => {
+  it('shows every detail that the client gave, and what is missing behind See more', async () => {
     const box = await openBox([
       detail('total_price', 12_000_000, { unit: 'EGP', words: '12 مليون' }),
       detail('location', 'Sheikh Zayed'),
@@ -75,9 +76,6 @@ describe("What he's looking for", () => {
     expect(rowOf(box, 'Unit')).toHaveTextContent('Twin house');
     expect(rowOf(box, 'Payment')).toHaveTextContent('Installments');
     expect(rowOf(box, 'Delivery')).toHaveTextContent('Ready now');
-    expect(box.queryByText('Bedrooms')).toBeNull();
-
-    fireEvent.click(box.getByRole('button', { name: 'See more · 14 found' }));
     expect(rowOf(box, 'Project')).toHaveTextContent('O West');
     expect(rowOf(box, 'Bedrooms')).toHaveTextContent('5');
     expect(rowOf(box, 'Unit size')).toHaveTextContent('180 m² – 200 m²');
@@ -94,16 +92,55 @@ describe("What he's looking for", () => {
     expect(rowOf(box, 'Payment plan')).toHaveTextContent(/7 – 8.* years/);
     expect(rowOf(box, 'Purpose')).toHaveTextContent('To rent out');
 
+    expect(box.queryByText('Price per meter')).toBeNull();
+    fireEvent.click(box.getByRole('button', { name: 'See more' }));
+    expect(rowOf(box, 'Price per meter')).toHaveTextContent('Not given yet');
     fireEvent.click(box.getByRole('button', { name: 'See less' }));
-    expect(box.queryByText('Bedrooms')).toBeNull();
+    expect(box.queryByText('Price per meter')).toBeNull();
+    expect(rowOf(box, 'Project')).toHaveTextContent('O West');
+  });
+
+  it('shows what the client refuses, open ranges and the newer details', async () => {
+    const box = await openBox([
+      detail('excluded', '6th of October', { kind: 'location' }),
+      detail('excluded', 'ground', { kind: 'floor', words: 'بلاش أرضي' }),
+      detail('property_type', 'other', { words: 'مخزن' }),
+      detail('bedrooms', { min: 4, max: null }),
+      detail('outdoor_area_m2', 60, { unit: 'm2' }),
+      detail('price_per_m2', 45_000, { unit: 'EGP' }),
+      detail('resale_over', 700_000, { unit: 'EGP' }),
+      detail('delivery_date', 'near'),
+      detail('features', 'outside_compound'),
+      detail('finishing', 'unfinished'),
+    ]);
+    expect(rowOf(box, 'Does not want')).toHaveTextContent(/6th of October.*Ground/);
+    expect(rowOf(box, 'Unit')).toHaveTextContent('مخزن');
+    expect(rowOf(box, 'Bedrooms')).toHaveTextContent('4 or more');
+    expect(rowOf(box, 'Garden, roof or terrace size')).toHaveTextContent('60 m²');
+    expect(rowOf(box, 'Price per meter')).toHaveTextContent('EGP 45K');
+    expect(rowOf(box, 'Over on a resale')).toHaveTextContent('EGP 700K');
+    expect(rowOf(box, 'Delivery')).toHaveTextContent('Soon');
+    expect(rowOf(box, 'Extras')).toHaveTextContent('Outside a compound');
+    expect(rowOf(box, 'Finishing')).toHaveTextContent('Not finished');
+  });
+
+  it('labels what the client did not say outright', async () => {
+    const box = await openBox([
+      detail('bedrooms', 3, { extractionKind: 'inferred', words: 'عندي ولدين وبنت' }),
+      detail('total_price', 5_000_000, { unit: 'EGP', extractionKind: 'calculated', words: '5' }),
+      detail('project', 'O West'),
+    ]);
+    expect(rowOf(box, 'Bedrooms')).toHaveTextContent(/Understood from their words/);
+    expect(rowOf(box, 'Budget')).toHaveTextContent(/Calculated, check it/);
+    expect(rowOf(box, 'Project')).not.toHaveTextContent(/check it/);
   });
 
   it('says what is not given yet, and marks a message that needs review', async () => {
     const box = await openBox([detail('bedrooms', 3, { needsReview: true })]);
     expect(rowOf(box, 'Payment')).toHaveTextContent('Not given yet');
-    fireEvent.click(box.getByRole('button', { name: 'See more · 1 found' }));
-    expect(rowOf(box, 'Project')).toHaveTextContent('Not given yet');
     expect(rowOf(box, 'Bedrooms')).toHaveTextContent(/confirm/i);
+    fireEvent.click(box.getByRole('button', { name: 'See more' }));
+    expect(rowOf(box, 'Project')).toHaveTextContent('Not given yet');
   });
 
   it('never rounds an amount the client said', async () => {
@@ -113,14 +150,12 @@ describe("What he's looking for", () => {
       detail('monthly_installment', 750, { unit: 'EGP' }),
     ]);
     expect(rowOf(box, 'Budget')).toHaveTextContent('1,250,000 EGP');
-    fireEvent.click(box.getByRole('button', { name: /See more/ }));
     expect(rowOf(box, 'Down payment')).toHaveTextContent('200,000 USD');
     expect(rowOf(box, 'Installment')).toHaveTextContent('750 EGP');
   });
 
   it('speaks Arabic', async () => {
     const box = await openBox([detail('monthly_installment', 90_000, { unit: 'EGP', period: 'monthly' }), detail('plan_years', 8, { unit: 'years' })], 'ar');
-    fireEvent.click(box.getByRole('button', { name: /أكتر/ }));
     expect(rowOf(box, 'القسط')).toHaveTextContent(/٩٠ ألف ج\.م.* كل شهر/);
     expect(rowOf(box, 'مدة التقسيط')).toHaveTextContent(/٨.* سنين/);
   });

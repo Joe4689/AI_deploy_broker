@@ -30,7 +30,10 @@ export type ReasonCode =
   // From the score rules
   | 'intent'
   | 'fast_reply'
-  | `detail_${DetailGroup}`;
+  | `detail_${DetailGroup}`
+  | 'note'
+  | 'notes_limit'
+  | 'postponed_limit';
 
 export interface Reason {
   code: ReasonCode;
@@ -99,33 +102,46 @@ export type AreaKey =
   | 'new_capital_road'
   | 'sheikh_zayed'
   | 'october'
-  | 'mostakbal';
+  | 'mostakbal'
+  | 'new_zayed'
+  | 'october_gardens'
+  | 'new_capital'
+  | 'maadi'
+  | 'heliopolis'
+  | 'el_shorouk'
+  | 'madinaty'
+  | 'north_coast'
+  | 'new_alamein'
+  | 'ras_el_hekma'
+  | 'dabaa'
+  | 'sidi_abdelrahman'
+  | 'ain_sokhna'
+  | 'el_gouna';
 
-export type UnitType = 'apartment' | 'townhouse' | 'villa' | 'duplex';
+export type UnitType =
+  | 'apartment'
+  | 'studio'
+  | 'duplex'
+  | 'penthouse'
+  | 'townhouse'
+  | 'twin_house'
+  | 'villa'
+  | 'chalet'
+  | 'office'
+  | 'retail'
+  | 'clinic'
+  | 'fnb'
+  | 'other';
 
 export type SlotKey = 'budget' | 'area' | 'unit' | 'payment' | 'delivery';
 
 export type SlotValue =
   | { kind: 'budget'; min: number; max: number }
   | { kind: 'area'; area: AreaKey }
-  /** Without bedrooms when the profile does not hold them. `exactType` is the type before it was fitted into UnitType. */
-  | { kind: 'unit'; unitType: UnitType; exactType?: PropertyKind; bedrooms?: number }
+  /** Without bedrooms when the profile does not hold them. */
+  | { kind: 'unit'; unitType: UnitType; bedrooms?: number }
   | { kind: 'payment'; plan: 'installments' | 'cash'; years?: number }
   | { kind: 'delivery'; year: number };
-
-export type PropertyKind =
-  | 'apartment'
-  | 'studio'
-  | 'duplex'
-  | 'penthouse'
-  | 'standalone_villa'
-  | 'twin_house'
-  | 'townhouse'
-  | 'villa'
-  | 'chalet'
-  | 'clinic'
-  | 'office'
-  | 'retail';
 
 /** The details M1 finds in a message, by their M1 names. */
 export type ChatDetailName =
@@ -147,17 +163,29 @@ export type ChatDetailName =
   | 'levels'
   | 'bathrooms'
   | 'plan_years'
-  | 'purpose';
+  | 'purpose'
+  | 'outdoor_area_m2'
+  | 'price_per_m2'
+  | 'resale_over'
+  /** Something the client refuses. `kind` says what it is. */
+  | 'excluded';
 
 export type InstallmentPeriod = 'monthly' | 'quarterly' | 'semi_annual' | 'yearly';
+
+/** Said outright, worked out from their words, or calculated from a number they gave. */
+export type ExtractionKind = 'explicit' | 'inferred' | 'calculated';
 
 /** Something the client said in the chat, from the newest message that mentions it. */
 export interface ChatDetail {
   name: ChatDetailName;
-  value: string | number | { min: number; max: number };
+  /** A range without a `max` is "4 or more". */
+  value: string | number | { min: number; max: number | null };
   /** A currency code, "m2", "years" or "%". */
   unit: string | null;
   period?: InstallmentPeriod;
+  /** Only for "excluded": the detail that is refused. */
+  kind?: ChatDetailName;
+  extractionKind: ExtractionKind;
   /** The client's own words. */
   words: string;
   confidence: number;
@@ -205,13 +233,87 @@ export interface Lead {
   assignedTo: string;
   /** "Free Thursday after 4" style availability picked up from a call note. */
   availability: { weekday: number; afterHour: number; fromCallAt: string } | null;
-  notes: { id: string; text: string; createdAt: string }[];
+  notes: LeadNote[];
   /** Minutes until the broker's first reply; null = no reply yet. */
   firstReplyMin?: number | null;
   /** When the deal was won or lost. */
   closedAt?: string;
   /** Extra detail line for team views, e.g. "3 bedroom villa · cash or 5 year plan". */
   summary?: Localized;
+}
+
+/* ------------------------------------------------------------------ Notes and their tags */
+
+/** Tags that every team has. Each counts as one intent. */
+export const READY_TAGS = ['READY_TO_RESERVE', 'WANTS_A_VISIT', 'MADE_AN_OFFER', 'MUST_ASK_FAMILY', 'DISLIKED_UNIT', 'POSTPONED', 'BOUGHT_ELSEWHERE'] as const;
+export type ReadyTagCode = (typeof READY_TAGS)[number];
+
+/** Only an active tag moves the score. */
+export type NoteTagStatus = 'active' | 'waiting' | 'rejected' | 'removed';
+
+export interface LeadNote {
+  id: string;
+  text: string;
+  createdAt: string;
+  by?: Localized;
+  /** A ready-made tag has a code, and one of the team's own has an id and a name. */
+  tag?: { code: ReadyTagCode | null; id: string | null; name: string | null; status: NoteTagStatus };
+  undone?: boolean;
+}
+
+/** The tag of a new note. */
+export type NoteTagRef = { readyTag: ReadyTagCode } | { noteTagId: string };
+
+/** A tag that the team wrote. It counts as an intent, or has the agent's own points. */
+export interface NoteTag {
+  id: string;
+  name: string;
+  description: string;
+  intent: IntentCode | null;
+  /** What it adds now: 0 until it is approved. */
+  points: number;
+  ownPoints: number | null;
+  reason: string | null;
+  /** The intent that the AI found closest, to compare the own points with. */
+  closestIntent: IntentCode | null;
+  closestPoints: number | null;
+  status: NoteTagStatus;
+  createdBy: Localized | null;
+}
+
+export interface NoteTags {
+  ready: { code: ReadyTagCode; intent: IntentCode; points: number }[];
+  custom: NoteTag[];
+  /** The team leader approves, changes and removes tags. */
+  canManage: boolean;
+  canCreate: boolean;
+  /** The most that all notes together add or take away. */
+  limit: number;
+}
+
+/** What a new tag would count as. */
+export interface TagMatch {
+  intent: IntentCode | null;
+  sure: boolean;
+  /** False when the AI could not be asked. */
+  available: boolean;
+  similar: NoteTag[];
+  similarReady: ReadyTagCode | null;
+}
+
+export interface NewNoteTag {
+  name: string;
+  description: string;
+  intent?: IntentCode;
+  points?: number;
+  reason?: string;
+  suggestedIntent?: IntentCode;
+}
+
+export interface TagReview {
+  status: 'active' | 'rejected';
+  intent?: IntentCode;
+  points?: number;
 }
 
 /* ------------------------------------------------------------------ Scoring */
@@ -281,7 +383,8 @@ export type IntentCode =
   | 'timeline_postponement'
   | 'passive_brush_off'
   | 'not_interested'
-  | 'opt_out_or_complaint'
+  | 'opt_out'
+  | 'broker_complaint'
   | 'wrong_number_or_invalid'
   | 'sell_or_trade_in'
   | 'listing_forward'
@@ -612,7 +715,7 @@ export interface CurrentUser {
 
 export interface Notification {
   id: string;
-  kind: 'hot_lead' | 'new_lead' | 'visit_reminder';
+  kind: 'hot_lead' | 'new_lead' | 'visit_reminder' | 'broker_complaint' | 'note_tag';
   leadId: string;
   at: string;
   read: boolean;

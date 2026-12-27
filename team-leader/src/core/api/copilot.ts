@@ -134,7 +134,7 @@ function answer(req: CopilotRequest): CopilotAnswer {
     const c = criteriaFor(mentioned);
     const project = projects.find((p) => p.id === mentioned.projectId);
     const unit = units.find((u) => u.projectId === mentioned.projectId && (c.bedrooms === null || u.bedrooms === c.bedrooms));
-    const typeLabel = c.unitType ? translate(lang, `unitType.${c.unitType}`) : '';
+    const typeLabel = c.unitType ? translate(lang, `propertyKind.${c.unitType}`) : '';
     blocks.push({
       type: 'text',
       text: t('copilot.answer.summary', {

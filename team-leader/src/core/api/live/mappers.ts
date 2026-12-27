@@ -1,7 +1,7 @@
 import { toIso } from '../../logic/dates';
 import type {
-  AIResult,
   AgendaItem,
+  AIResult,
   AreaKey,
   AttentionItem,
   BrokerDetail,
@@ -16,12 +16,14 @@ import type {
   ChatDetailName,
   CoachingReview,
   CurrentUser,
+  ExtractionKind,
   FailedFilter,
   Finishing,
   InstallmentPeriod,
   Intent,
   IntentCode,
   Lead,
+  LeadNote,
   LeadOutcome,
   LeadScoreResult,
   LeadSource,
@@ -30,11 +32,12 @@ import type {
   Match,
   MatchReason,
   Message,
+  NoteTagStatus,
   Notification,
   OneOnOne,
   Project,
-  PropertyKind,
   ReactionKind,
+  ReadyTagCode,
   Reason,
   ReasonCode,
   Role,
@@ -54,7 +57,7 @@ import { STAGES } from '../../types';
 export type BackendRole = 'BROKER' | 'TEAM_LEADER' | 'MARKETING_MANAGER' | 'SALES_MANAGER';
 export type BackendSeniority = 'JUNIOR' | 'MID' | 'SENIOR';
 export type BackendLeadStatus = 'NEW' | 'CONTACTED' | 'QUALIFIED' | 'PROPERTIES_SENT' | 'SITE_VISIT' | 'NEGOTIATION' | 'WON' | 'LOST';
-export type BackendPropertyType = 'APARTMENT' | 'VILLA' | 'TOWNHOUSE' | 'TWIN_HOUSE' | 'DUPLEX' | 'PENTHOUSE' | 'CHALET' | 'OFFICE' | 'RETAIL' | 'OTHER';
+export type BackendPropertyType = Uppercase<UnitType>;
 export type BackendFinishing = 'CORE_AND_SHELL' | 'SEMI_FINISHED' | 'FULLY_FINISHED' | 'FURNISHED';
 export type BackendCallOutcome = 'ANSWERED' | 'NO_ANSWER' | 'BUSY' | 'WRONG_NUMBER' | 'CALLBACK_REQUESTED';
 
@@ -77,7 +80,7 @@ export interface BackendLeadScoringDto {
   state: 'SCORED' | 'NO_MESSAGES' | 'DO_NOT_CONTACT' | 'NEEDS_REVIEW';
   score: number | null;
   bucket: 'HOT' | 'WARM' | 'COLD' | null;
-  reasons: { code: string; points: number; at?: string; activityId?: string }[];
+  reasons: { code: string; points: number; at?: string; activityId?: string; tagKey?: string; tagName?: string | null; by?: string }[];
   rulesVersion: string;
   pointsVersion: number;
   scoredAt: string;
@@ -86,9 +89,11 @@ export interface BackendLeadScoringDto {
 
 export interface BackendChatDetailDto {
   name: ChatDetailName;
-  value: string | number | boolean | { min: number; max: number };
+  value: string | number | boolean | { min: number; max: number | null };
   unit: string | null;
   period?: InstallmentPeriod;
+  kind?: ChatDetailName;
+  extractionKind: ExtractionKind;
   raw: string;
   confidence: number;
   needsReview: boolean;
@@ -138,6 +143,8 @@ export interface BackendActivityDto {
   occurredAt: string;
   createdAt: string;
   user: { id: string; fullName: string };
+  tag?: { code: ReadyTagCode | null; id: string | null; name: string | null; status: 'ACTIVE' | 'WAITING' | 'REJECTED' | 'REMOVED' };
+  undoneAt?: string;
 }
 
 export interface BackendAiSuggestionDto {
@@ -146,7 +153,7 @@ export interface BackendAiSuggestionDto {
   createdAt: string;
   messageExcerpt: string;
   intents: string[];
-  suggestions: { field: 'propertyType' | 'preferredAreas' | 'budgetMax'; value: string | number; label: string }[];
+  suggestions: { field: 'propertyType' | 'preferredAreas' | 'budgetMax'; value: string | number; label: string; extractionKind: ExtractionKind; raw: string }[];
   details: { name: string; value: string | number | boolean; unit: string | null }[];
   abstained: boolean;
   abstainReason: string | null;
@@ -412,6 +419,22 @@ const AREA_STRING_TO_KEY: Record<string, AreaKey> = {
   'sheikh zayed': 'sheikh_zayed',
   '6th of october': 'october',
   october: 'october',
+  'new zayed': 'new_zayed',
+  'october gardens': 'october_gardens',
+  'new capital': 'new_capital',
+  'mostakbal city': 'mostakbal',
+  maadi: 'maadi',
+  heliopolis: 'heliopolis',
+  'el shorouk': 'el_shorouk',
+  shorouk: 'el_shorouk',
+  madinaty: 'madinaty',
+  'north coast': 'north_coast',
+  'new alamein': 'new_alamein',
+  'ras el hekma': 'ras_el_hekma',
+  dabaa: 'dabaa',
+  'sidi abdelrahman': 'sidi_abdelrahman',
+  'ain sokhna': 'ain_sokhna',
+  'el gouna': 'el_gouna',
 };
 
 const AREA_KEY_TO_STRING: Record<AreaKey, string> = {
@@ -422,6 +445,20 @@ const AREA_KEY_TO_STRING: Record<AreaKey, string> = {
   sheikh_zayed: 'Sheikh Zayed',
   october: '6th of October',
   mostakbal: 'Mostakbal City',
+  new_zayed: 'New Zayed',
+  october_gardens: 'October Gardens',
+  new_capital: 'New Capital',
+  maadi: 'Maadi',
+  heliopolis: 'Heliopolis',
+  el_shorouk: 'El Shorouk',
+  madinaty: 'Madinaty',
+  north_coast: 'North Coast',
+  new_alamein: 'New Alamein',
+  ras_el_hekma: 'Ras El Hekma',
+  dabaa: 'Dabaa',
+  sidi_abdelrahman: 'Sidi Abdelrahman',
+  ain_sokhna: 'Ain Sokhna',
+  el_gouna: 'El Gouna',
 };
 
 export function toAreaKey(area: string | null | undefined): AreaKey | null {
@@ -434,39 +471,30 @@ export function areaKeyToString(area: AreaKey): string {
   return AREA_KEY_TO_STRING[area];
 }
 
-const PROPERTY_TYPE_TO_UNIT: Record<string, UnitType> = {
-  APARTMENT: 'apartment',
-  VILLA: 'villa',
-  TOWNHOUSE: 'townhouse',
-  DUPLEX: 'duplex',
-};
-
-const PROPERTY_TYPE_TO_KIND: Record<string, PropertyKind> = {
-  APARTMENT: 'apartment',
-  VILLA: 'villa',
-  TOWNHOUSE: 'townhouse',
-  TWIN_HOUSE: 'twin_house',
-  DUPLEX: 'duplex',
-  PENTHOUSE: 'penthouse',
-  CHALET: 'chalet',
-  OFFICE: 'office',
-  RETAIL: 'retail',
-};
-
-const UNIT_TO_PROPERTY_TYPE: Record<UnitType, BackendPropertyType> = {
-  apartment: 'APARTMENT',
-  villa: 'VILLA',
-  townhouse: 'TOWNHOUSE',
-  duplex: 'DUPLEX',
-};
+const UNIT_TYPES: ReadonlySet<string> = new Set<UnitType>([
+  'apartment',
+  'studio',
+  'duplex',
+  'penthouse',
+  'townhouse',
+  'twin_house',
+  'villa',
+  'chalet',
+  'office',
+  'retail',
+  'clinic',
+  'fnb',
+  'other',
+]);
 
 export function toUnitType(propertyType: string | null | undefined): UnitType {
   if (!propertyType) return 'apartment';
-  return PROPERTY_TYPE_TO_UNIT[propertyType.toUpperCase()] ?? 'apartment';
+  const type = propertyType.toLowerCase();
+  return UNIT_TYPES.has(type) ? (type as UnitType) : 'other';
 }
 
 export function toPropertyType(unitType: UnitType): BackendPropertyType {
-  return UNIT_TO_PROPERTY_TYPE[unitType];
+  return unitType.toUpperCase() as BackendPropertyType;
 }
 
 export function mapFinishing(finishing: BackendFinishing | string | null | undefined): Finishing {
@@ -526,8 +554,9 @@ const SCORE_NOTES = {
   DO_NOT_CONTACT: 'do_not_contact',
 } as const;
 
-function mapScoreReason({ code, points, at }: BackendLeadScoringDto['reasons'][number]): Reason {
+function mapScoreReason({ code, points, at, tagKey, tagName, by }: BackendLeadScoringDto['reasons'][number]): Reason {
   const time: Record<string, string> = at ? { at: normalizeIso(at) } : {};
+  if (code === 'note') return { code, params: { tag: tagKey ?? '', tagName: tagName ?? '', by: by ?? '', ...time }, points };
   if (KNOWN_INTENTS.has(code)) return { code: 'intent', params: { intent: code, ...time }, points };
   return { code: code as ReasonCode, params: time, points };
 }
@@ -552,7 +581,7 @@ function mapChatDetail({ raw, activityId, at, value, ...detail }: BackendChatDet
   return { ...detail, value: typeof value === 'boolean' ? raw : value, words: raw, at: normalizeIso(at), messageId: activityId };
 }
 
-export function mapLead(dto: BackendLeadDto, notesList?: { id: string; text: string; createdAt: string }[]): Lead {
+export function mapLead(dto: BackendLeadDto, notesList?: LeadNote[]): Lead {
   const budgetMin = toNumber(dto.budgetMin);
   const budgetMax = toNumber(dto.budgetMax);
   const slots: Partial<Record<SlotKey, AIResult<SlotValue>>> = {};
@@ -578,7 +607,7 @@ export function mapLead(dto: BackendLeadDto, notesList?: { id: string; text: str
     slots.unit = {
       status: 'ready',
       // The profile has no bedrooms: they are only in the chat details
-      value: { kind: 'unit', unitType: toUnitType(dto.propertyType), exactType: PROPERTY_TYPE_TO_KIND[dto.propertyType] },
+      value: { kind: 'unit', unitType: toUnitType(dto.propertyType) },
       confidence: 1,
       modelVersion: 'crm',
     };
@@ -661,7 +690,8 @@ const KNOWN_INTENTS = new Set<string>([
   'timeline_postponement',
   'passive_brush_off',
   'not_interested',
-  'opt_out_or_complaint',
+  'opt_out',
+  'broker_complaint',
   'wrong_number_or_invalid',
   'sell_or_trade_in',
   'listing_forward',
@@ -691,6 +721,17 @@ export function mapMessage(activity: BackendActivityDto, leadId: string, analysi
     status: 'sent',
     read: true,
     intents,
+  };
+}
+
+export function mapNote({ id, content, occurredAt, user, tag, undoneAt }: BackendActivityDto): LeadNote {
+  return {
+    id,
+    text: content ?? '',
+    createdAt: normalizeIso(occurredAt),
+    by: toLocalized(user.fullName),
+    ...(tag ? { tag: { ...tag, status: tag.status.toLowerCase() as NoteTagStatus } } : {}),
+    ...(undoneAt ? { undone: true } : {}),
   };
 }
 
@@ -883,14 +924,17 @@ export function mapPropertyMatch(
 
 /* ------------------------------------------------------------------ Notifications */
 
+const NOTIFICATION_KINDS: Partial<Record<string, Notification['kind']>> = {
+  SITE_VISIT_UPCOMING: 'visit_reminder',
+  FOLLOW_UP_DUE: 'visit_reminder',
+  BROKER_COMPLAINT: 'broker_complaint',
+  NOTE_TAG_WAITING: 'note_tag',
+};
+
 export function mapNotification(dto: BackendNotificationDto): Notification {
-  const kind =
-    dto.type === 'SITE_VISIT_UPCOMING' || dto.type === 'FOLLOW_UP_DUE'
-      ? 'visit_reminder'
-      : 'new_lead';
   return {
     id: dto.id,
-    kind,
+    kind: NOTIFICATION_KINDS[dto.type] ?? 'new_lead',
     leadId: dto.lead?.id ?? '',
     at: normalizeIso(dto.createdAt),
     read: Boolean(dto.readAt),

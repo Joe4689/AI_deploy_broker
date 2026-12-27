@@ -2,13 +2,7 @@ import { ms } from '../../logic/dates';
 import type { ConversationSummary, Lead, Message, Template } from '../../types';
 import type { AiSuggestionField, AiSuggestionItem, OutgoingMessage } from '../messages';
 import { leads } from './leads';
-import {
-  mapLead,
-  mapMessage,
-  type BackendActivityDto,
-  type BackendAiSuggestionDto,
-  type BackendLeadDto,
-} from './mappers';
+import { mapLead, mapMessage, type BackendActivityDto, type BackendAiSuggestionDto, type BackendLeadDto } from './mappers';
 import { liveHttp } from './session';
 
 interface TimelineResponseDto {
@@ -25,25 +19,33 @@ function matchAnalysis(activity: BackendActivityDto, analyses: BackendAiSuggesti
   return analyses.find((a) => !a.activityId && a.messageExcerpt && activity.content?.startsWith(a.messageExcerpt)) ?? null;
 }
 
+const CONVERSATIONS = 30;
+
+/** The last message of each lead that has a chat, newest first. */
+async function summarize(leadIds: string[]): Promise<ConversationSummary[]> {
+  const results = await Promise.all(
+    leadIds.map(async (leadId): Promise<ConversationSummary | null> => {
+      const tl = await liveHttp.get<TimelineResponseDto>(`/leads/${leadId}/timeline`, { type: 'WHATSAPP', limit: 1 }).catch(() => ({ items: [], nextCursor: null }));
+      const latest = tl.items[0];
+      if (!latest) return null;
+      return {
+        leadId,
+        last: mapMessage(latest, leadId),
+        unread: 0,
+        transcribing: false,
+      };
+    }),
+  );
+  return results.filter((r): r is ConversationSummary => r !== null).sort((a, b) => ms(b.last.sentAt) - ms(a.last.sentAt));
+}
+
 export const messages = {
-  inbox: async (): Promise<ConversationSummary[]> => {
-    const myLeads = await leads.list();
-    const results = await Promise.all(
-      myLeads.slice(0, 30).map(async (lead): Promise<ConversationSummary | null> => {
-        const tl = await liveHttp
-          .get<TimelineResponseDto>(`/leads/${lead.id}/timeline`, { type: 'WHATSAPP', limit: 1 })
-          .catch(() => ({ items: [], nextCursor: null }));
-        const latest = tl.items[0];
-        if (!latest) return null;
-        return {
-          leadId: lead.id,
-          last: mapMessage(latest, lead.id),
-          unread: 0,
-          transcribing: false,
-        };
-      }),
-    );
-    return results.filter((r): r is ConversationSummary => r !== null).sort((a, b) => ms(b.last.sentAt) - ms(a.last.sentAt));
+  inbox: async (): Promise<ConversationSummary[]> => summarize((await leads.list()).slice(0, CONVERSATIONS).map(({ id }) => id)),
+
+  /** The conversations of clients whose name, phone or messages match, older messages included. */
+  search: async (text: string): Promise<ConversationSummary[]> => {
+    const found = await liveHttp.get<{ items: BackendLeadDto[] }>('/leads/my', { search: text.trim(), searchMessages: true, limit: CONVERSATIONS });
+    return summarize(found.items.map(({ id }) => id));
   },
 
   list: async (leadId: string): Promise<Message[]> => {

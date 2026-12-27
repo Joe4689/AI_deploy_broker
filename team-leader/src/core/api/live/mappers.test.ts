@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   areaKeyToString,
   mapLead,
+  mapNote,
   mapScore,
   mapStatusToOutcome,
   mapStatusToStage,
@@ -46,7 +47,8 @@ describe('live mappers', () => {
     expect(toAreaKey('6th of October')).toBe('october');
     expect(toAreaKey('October')).toBe('october');
     expect(toAreaKey('  new cairo  ')).toBe('new_cairo');
-    expect(toAreaKey('North Coast')).toBeNull();
+    expect(toAreaKey('North Coast')).toBe('north_coast');
+    expect(toAreaKey('Hurghada')).toBeNull();
 
     expect(areaKeyToString('new_cairo')).toBe('New Cairo');
     expect(areaKeyToString('fifth_settlement')).toBe('Fifth Settlement');
@@ -55,19 +57,21 @@ describe('live mappers', () => {
     expect(areaKeyToString('october')).toBe('6th of October');
   });
 
-  it('maps property types <-> UnitType with apartment fallback', () => {
+  it('maps property types <-> UnitType, and never calls another type an apartment', () => {
     expect(toUnitType('APARTMENT')).toBe('apartment');
     expect(toUnitType('VILLA')).toBe('villa');
     expect(toUnitType('TOWNHOUSE')).toBe('townhouse');
     expect(toUnitType('DUPLEX')).toBe('duplex');
-    expect(toUnitType('CHALET')).toBe('apartment');
-    expect(toUnitType('PENTHOUSE')).toBe('apartment');
+    expect(toUnitType('CHALET')).toBe('chalet');
+    expect(toUnitType('TWIN_HOUSE')).toBe('twin_house');
+    expect(toUnitType('WAREHOUSE')).toBe('other');
     expect(toUnitType(null)).toBe('apartment');
 
     expect(toPropertyType('apartment')).toBe('APARTMENT');
     expect(toPropertyType('villa')).toBe('VILLA');
     expect(toPropertyType('townhouse')).toBe('TOWNHOUSE');
     expect(toPropertyType('duplex')).toBe('DUPLEX');
+    expect(toPropertyType('chalet')).toBe('CHALET');
   });
 
   it('converts backend decimals and strings to numbers and fullName to Localized', () => {
@@ -108,7 +112,7 @@ describe('live mappers', () => {
     expect(lead.budget).toEqual({ min: 6_000_000, max: 7_500_000 });
     expect(lead.score.status).toBe('unavailable');
     expect(lead.slots.area?.value).toEqual({ kind: 'area', area: 'fifth_settlement' });
-    expect(lead.slots.unit?.value).toEqual({ kind: 'unit', unitType: 'villa', exactType: 'villa' });
+    expect(lead.slots.unit?.value).toEqual({ kind: 'unit', unitType: 'villa' });
     expect(lead.chatDetails).toBeUndefined();
     expect(lead.slots.budget?.value).toEqual({ kind: 'budget', min: 6_000_000, max: 7_500_000 });
     expect(lead.waiting.kind).toBe('no_first_reply');
@@ -134,7 +138,7 @@ describe('live mappers', () => {
   });
 
   it('keeps what the client said in the chat, with the period of an installment', () => {
-    const detail = { unit: 'EGP', confidence: 0.9, needsReview: false, at: '2026-12-25T10:00:00.000Z', activityId: 'act-1' };
+    const detail = { unit: 'EGP', confidence: 0.9, needsReview: false, extractionKind: 'explicit' as const, at: '2026-12-25T10:00:00.000Z', activityId: 'act-1' };
     const { chatDetails } = mapLead(
       lead({ chatDetails: [{ ...detail, name: 'monthly_installment', value: 90_000, period: 'quarterly', raw: '90 ألف' }] }),
     );
@@ -143,9 +147,10 @@ describe('live mappers', () => {
     ]);
   });
 
-  it('keeps the exact type of a unit the filters do not know', () => {
-    expect(mapLead(lead({ propertyType: 'TWIN_HOUSE' })).slots.unit?.value).toMatchObject({ exactType: 'twin_house' });
+  it('keeps a chalet a chalet', () => {
+    expect(mapLead(lead({ propertyType: 'CHALET' })).slots.unit?.value).toEqual({ kind: 'unit', unitType: 'chalet' });
   });
+
   const scoring = (patch: Partial<BackendLeadScoringDto>): BackendLeadScoringDto => ({
     state: 'SCORED',
     score: 76,
@@ -171,6 +176,30 @@ describe('live mappers', () => {
     expect(score.note).toBeUndefined();
     expect(score.reasons?.[0]).toMatchObject({ code: 'intent', params: { intent: 'viewing_request' }, points: 29.5 });
     expect(score.reasons?.[1]).toMatchObject({ code: 'detail_budget', points: 10 });
+  });
+
+  it('says which tag a note had, and who wrote it', () => {
+    const note = { code: 'note', points: 15, at: '2026-12-01T09:00:00.000Z', tagKey: 'tag-1', tagName: 'Rich uncle', by: 'Ahmed' };
+    expect(mapScore(scoring({ reasons: [note] })).reasons?.[0]).toMatchObject({ code: 'note', params: { tag: 'tag-1', tagName: 'Rich uncle', by: 'Ahmed' }, points: 15 });
+  });
+
+  it('maps a tagged note that was undone', () => {
+    const note = mapNote({
+      id: 'act-1',
+      type: 'NOTE',
+      direction: 'OUTBOUND',
+      callOutcome: null,
+      durationSeconds: null,
+      content: null,
+      fromStatus: null,
+      toStatus: null,
+      occurredAt: '2026-12-01T09:00:00.000Z',
+      createdAt: '2026-12-01T09:00:00.000Z',
+      user: { id: 'user-1', fullName: 'Ahmed' },
+      tag: { code: 'POSTPONED', id: null, name: null, status: 'ACTIVE' },
+      undoneAt: '2026-12-01T10:00:00.000Z',
+    });
+    expect(note).toMatchObject({ text: '', by: { en: 'Ahmed' }, tag: { code: 'POSTPONED', status: 'active' }, undone: true });
   });
 
   it('says why a lead has no score', () => {

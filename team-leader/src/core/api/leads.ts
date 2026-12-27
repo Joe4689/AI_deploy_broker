@@ -4,8 +4,8 @@ import { rankQueue } from '../logic/leads';
 import { normalizeEgyptPhone } from '../logic/phone';
 import { updateDb, getDb } from '../mocks/db';
 import { aiOff, read, write } from '../mocks/flags';
-import { MODEL_VERSION } from '../mocks/seed';
-import type { Lead, LeadSource, LeadStage, Notification, SlotKey, SlotValue } from '../types';
+import { MODEL_VERSION, user } from '../mocks/seed';
+import type { Lead, LeadNote, LeadSource, LeadStage, NoteTagRef, Notification, SlotKey, SlotValue } from '../types';
 import { DuplicatePhoneError, activeLeads, copy, findLead, leadView } from './shared';
 
 export { DuplicatePhoneError };
@@ -117,11 +117,28 @@ export const leads = {
       }),
     ),
 
-  addNote: (id: string, text: string): Promise<Lead> =>
+  /** A tagged note moves the score from the next press of Score leads. It can have a tag, a text, or both. */
+  addNote: (id: string, text: string, ref?: NoteTagRef): Promise<Lead> =>
+    write(() =>
+      updateDb((db) => {
+        const lead = findLead(id);
+        const custom = ref && 'noteTagId' in ref ? db.noteTags.find((tag) => tag.id === ref.noteTagId) : undefined;
+        const tag: LeadNote['tag'] = custom
+          ? { code: null, id: custom.id, name: custom.name, status: custom.status }
+          : ref && 'readyTag' in ref
+            ? { code: ref.readyTag, id: null, name: null, status: 'active' }
+            : undefined;
+        lead.notes.unshift({ id: `note-${Date.now().toString(36)}`, text, createdAt: nowIso(), by: user.name, ...(tag ? { tag } : {}) });
+        return leadView(lead);
+      }),
+    ),
+
+  /** The note stays on the lead, and no longer moves the score. */
+  undoNote: (id: string, noteId: string): Promise<Lead> =>
     write(() =>
       updateDb(() => {
         const lead = findLead(id);
-        lead.notes.unshift({ id: `note-${Date.now().toString(36)}`, text, createdAt: nowIso() });
+        lead.notes = lead.notes.map((note) => (note.id === noteId ? { ...note, undone: true } : note));
         return leadView(lead);
       }),
     ),

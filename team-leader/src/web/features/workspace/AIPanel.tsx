@@ -12,7 +12,7 @@ import { Icon } from '../../components/primitives/Icon';
 import { Text } from '../../components/primitives/Text';
 import { Fact, Facts } from '../../components/lead/Lead';
 import { Button } from '../../components/ui/Button';
-import { Card, ErrorState, Skeleton } from '../../components/ui/Display';
+import { Card, ErrorState, Skeleton, Tag } from '../../components/ui/Display';
 import { Input, Select } from '../../components/ui/Field';
 import { SegmentedControl } from '../../components/ui/Controls';
 import { MenuItem, Popover } from '../../components/ui/Popover';
@@ -25,8 +25,30 @@ import { cn } from '../../lib/cn';
 import { chatDetailText, failedText, MORE_DETAILS, nextActionDay, SLOT_DETAIL, SLOT_ORDER, slotValueText, type DescribeCtx } from '../../lib/describe';
 import { useDescribe } from '../../lib/useDescribe';
 
-const AREAS: AreaKey[] = ['new_cairo', 'fifth_settlement', 'new_heliopolis', 'new_capital_road', 'sheikh_zayed', 'october', 'mostakbal'];
-const TYPES: UnitType[] = ['apartment', 'townhouse', 'villa', 'duplex'];
+const AREAS: AreaKey[] = [
+  'new_cairo',
+  'fifth_settlement',
+  'mostakbal',
+  'madinaty',
+  'el_shorouk',
+  'new_heliopolis',
+  'heliopolis',
+  'maadi',
+  'new_capital_road',
+  'new_capital',
+  'sheikh_zayed',
+  'new_zayed',
+  'october',
+  'october_gardens',
+  'north_coast',
+  'new_alamein',
+  'ras_el_hekma',
+  'sidi_abdelrahman',
+  'dabaa',
+  'ain_sokhna',
+  'el_gouna',
+];
+const TYPES: UnitType[] = ['apartment', 'studio', 'duplex', 'penthouse', 'townhouse', 'twin_house', 'villa', 'chalet', 'office', 'retail', 'clinic', 'fnb', 'other'];
 
 /* ------------------------------------------------------------------ Score card */
 
@@ -107,17 +129,17 @@ export function ScoreCard({ lead }: { lead: Lead }) {
         )}
       </div>
       {value.nextAction ? (
-      <div className="flex flex-col gap-75">
-        <span className="inline-flex items-center gap-50">
-          <Icon icon={SparkleIcon} size={14} tone="ai" weight="fill" />
-          <Text variant="caption3" tone="ai">
-            {t('ai.suggested')}
-          </Text>
-        </span>
-        <Button variant="primary" icon={PhoneIcon} full onClick={() => startCall(lead.id, lead.phone)}>
-          {day ? t('nextAction.primary', { day }) : t(`nextAction.button.${value.nextAction.kind}`)}
-        </Button>
-      </div>
+        <div className="flex flex-col gap-75">
+          <span className="inline-flex items-center gap-50">
+            <Icon icon={SparkleIcon} size={14} tone="ai" weight="fill" />
+            <Text variant="caption3" tone="ai">
+              {t('ai.suggested')}
+            </Text>
+          </span>
+          <Button variant="primary" icon={PhoneIcon} full onClick={() => startCall(lead.id, lead.phone)}>
+            {day ? t('nextAction.primary', { day }) : t(`nextAction.button.${value.nextAction.kind}`)}
+          </Button>
+        </div>
       ) : null}
       <Popover
         role="menu"
@@ -197,14 +219,22 @@ function SlotEditor({ slot, value, withBedrooms, onSave, onCancel }: { slot: Slo
           <Select label={t('slot.unit')} value={type} onChange={(e) => setType(e.target.value as UnitType)} fieldClassName="flex-1">
             {TYPES.map((x) => (
               <option key={x} value={x}>
-                {t(`unitType.${x}`)}
+                {t(`propertyKind.${x}`)}
               </option>
             ))}
           </Select>
           {withBedrooms ? <Input label={t('slot.bedrooms')} inputMode="numeric" value={beds} onChange={(e) => setBeds(e.target.value.replace(/\D/g, ''))} fieldClassName="w-label-col" /> : null}
         </div>
       ) : slot === 'payment' ? (
-        <SegmentedControl label={t('slot.payment')} value={plan} onChange={setPlan} options={[{ value: 'installments', label: t('slot.installments') }, { value: 'cash', label: t('slot.cash') }]} />
+        <SegmentedControl
+          label={t('slot.payment')}
+          value={plan}
+          onChange={setPlan}
+          options={[
+            { value: 'installments', label: t('slot.installments') },
+            { value: 'cash', label: t('slot.cash') },
+          ]}
+        />
       ) : (
         <Select label={t('slot.year')} value={year} onChange={(e) => setYear(e.target.value)}>
           {[2026, 2027, 2028, 2029, 2030].map((y) => (
@@ -255,6 +285,7 @@ function ChatValue({ detail, inChat, ctx }: { detail: ChatDetail; inChat?: boole
         </Text>
         <Confidence value={detail.confidence} />
       </span>
+      {detail.extractionKind === 'explicit' ? null : <Tag tone="ai">{t(`chatDetail.kind.${detail.extractionKind}`)}</Tag>}
     </span>
   );
 }
@@ -323,7 +354,12 @@ function SlotRow({ lead, slot, result, ctx }: { lead: Lead; slot: SlotKey; resul
                 <span className="flex items-center gap-50">
                   {source ? (
                     <Text variant="caption5" tone="tertiary" className="inline-flex items-center gap-25">
-                      <Icon icon={source.kind === 'voice' ? MicrophoneIcon : ChatCircleIcon} size={14} tone="subtle" label={source.kind === 'voice' ? t('slot.fromVoice', { time: ctx.fmt.time(parse(source.sentAt)) }) : t('slot.fromText', { time: ctx.fmt.time(parse(source.sentAt)) })} />
+                      <Icon
+                        icon={source.kind === 'voice' ? MicrophoneIcon : ChatCircleIcon}
+                        size={14}
+                        tone="subtle"
+                        label={source.kind === 'voice' ? t('slot.fromVoice', { time: ctx.fmt.time(parse(source.sentAt)) }) : t('slot.fromText', { time: ctx.fmt.time(parse(source.sentAt)) })}
+                      />
                       {ctx.fmt.time(parse(source.sentAt))}
                     </Text>
                   ) : null}
@@ -350,7 +386,8 @@ export function SlotsCard({ lead }: { lead: Lead }) {
   const t = useT();
   const ctx = useDescribe();
   const [showsMore, setShowsMore] = useState(false);
-  const found = MORE_DETAILS.filter((name) => said(lead, name).length).length;
+  const given = MORE_DETAILS.filter((name) => said(lead, name).length > 0);
+  const missing = MORE_DETAILS.filter((name) => !given.includes(name));
   return (
     <Card aria-labelledby="slots-title" className="flex flex-col gap-100">
       <div className="flex items-center gap-75">
@@ -372,17 +409,20 @@ export function SlotsCard({ lead }: { lead: Lead }) {
             <SlotRow key={slot} lead={lead} slot={slot} result={lead.slots[slot]} ctx={ctx} />
           ),
         )}
-        {showsMore ? MORE_DETAILS.map((name) => <ChatDetailRow key={name} lead={lead} name={name} label={t(`chatDetail.label.${name}`)} ctx={ctx} />) : null}
+        {[...given, ...(showsMore ? missing : [])].map((name) => (
+          <ChatDetailRow key={name} lead={lead} name={name} label={t(`chatDetail.label.${name}`)} ctx={ctx} />
+        ))}
       </ul>
-      <button type="button" aria-expanded={showsMore} onClick={() => setShowsMore(!showsMore)} className="w-fit rounded-4 text-button-sm text-text-link hover:underline">
-        {showsMore ? t('slot.seeLess') : found ? t('slot.seeMoreFound', { count: ctx.fmt.number(found) }) : t('slot.seeMore')}
-      </button>
+      {missing.length ? (
+        <button type="button" aria-expanded={showsMore} onClick={() => setShowsMore(!showsMore)} className="w-fit rounded-4 text-button-sm text-text-link hover:underline">
+          {t(showsMore ? 'slot.seeLess' : 'slot.seeMore')}
+        </button>
+      ) : null}
     </Card>
   );
 }
 
 /* ------------------------------------------------------------------ Matching units */
-
 
 export function MatchPct({ match }: { match: Match }) {
   const t = useT();
@@ -492,4 +532,3 @@ export function AIPanel({ lead }: { lead: Lead }) {
     </div>
   );
 }
-

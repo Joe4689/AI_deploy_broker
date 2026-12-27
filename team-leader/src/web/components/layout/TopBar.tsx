@@ -1,4 +1,4 @@
-import { BellIcon, FireIcon, ListIcon, PhoneIcon, PlusIcon, SparkleIcon, UserPlusIcon, CalendarCheckIcon } from '@phosphor-icons/react';
+import { BellIcon, FireIcon, ListIcon, PhoneIcon, PlusIcon, SparkleIcon, UserPlusIcon, CalendarCheckIcon, TagIcon, WarningCircleIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '@/core/api';
@@ -51,7 +51,7 @@ function Notifications() {
     return () => window.clearTimeout(id);
   }, [data, leads.data, projects, toast, t, lang, fmt, startCall]);
 
-  const icon = { hot_lead: FireIcon, new_lead: UserPlusIcon, visit_reminder: CalendarCheckIcon } as const;
+  const icon = { hot_lead: FireIcon, new_lead: UserPlusIcon, visit_reminder: CalendarCheckIcon, broker_complaint: WarningCircleIcon, note_tag: TagIcon } as const;
   return (
     <Popover
       align="end"
@@ -79,24 +79,32 @@ function Notifications() {
           data.map((n) => {
             const lead = n.leadId ? leads.data?.find((l) => l.id === n.leadId) : undefined;
             if (!lead && !n.title) return null;
-            const text = lead
-              ? n.kind === 'hot_lead'
-                ? t(`states.hot.${pron(lead.gender)}`, { name: lead.name[lang], score: fmt.number(Number(n.params?.score ?? 0)) })
-                : n.kind === 'new_lead'
-                  ? `${t('topbar.newLead')} · ${lead.name[lang]}`
-                  : `${t('agenda.kind.visit', { name: lead.name[lang] })}`
-              : (n.title ?? '');
+            const text =
+              n.kind === 'broker_complaint' || n.kind === 'note_tag'
+                ? t(`topbar.alert.${n.kind}`)
+                : lead
+                  ? n.kind === 'hot_lead'
+                    ? t(`states.hot.${pron(lead.gender)}`, { name: lead.name[lang], score: fmt.number(Number(n.params?.score ?? 0)) })
+                    : n.kind === 'new_lead'
+                      ? `${t('topbar.newLead')} · ${lead.name[lang]}`
+                      : `${t('agenda.kind.visit', { name: lead.name[lang] })}`
+                  : (n.title ?? '');
             return (
               <MenuItem
                 key={n.id}
                 icon={<Icon icon={icon[n.kind]} size={18} tone={n.kind === 'hot_lead' ? 'hot' : 'secondary'} />}
                 onSelect={() => {
                   close();
-                  navigate(lead ? `/leads/${lead.id}` : n.leadId ? `/leads/${n.leadId}` : '/agenda');
+                  navigate(n.kind === 'note_tag' ? '/points' : lead ? `/leads/${lead.id}` : n.leadId ? `/leads/${n.leadId}` : '/agenda');
                 }}
               >
                 <span className="flex flex-col">
                   <span>{text}</span>
+                  {n.kind === 'broker_complaint' || n.kind === 'note_tag' ? (
+                    <Text variant="caption5" tone="secondary" dir="auto">
+                      {n.body}
+                    </Text>
+                  ) : null}
                   <Text variant="caption5" tone="tertiary">
                     {fmt.relative(parse(n.at), now)}
                   </Text>

@@ -4,7 +4,7 @@ import { replyWindow } from '../logic/replyWindow';
 import { getDb, updateDb } from '../mocks/db';
 import { read, write } from '../mocks/flags';
 import * as seed from '../mocks/seed';
-import type { ConversationSummary, Lead, Message, Template } from '../types';
+import type { ConversationSummary, ExtractionKind, Lead, Message, Template } from '../types';
 import { NotFoundError, ReplyWindowClosedError, activeLeads, copy, findLead, leadView, messageView } from './shared';
 
 export type OutgoingMessage = { kind: 'text'; body: string } | { kind: 'template'; templateId: string; body: string };
@@ -16,7 +16,7 @@ export interface AiSuggestionItem {
   createdAt: string;
   messageExcerpt: string;
   intents: string[];
-  suggestions: { field: AiSuggestionField; value: string | number; label: string }[];
+  suggestions: { field: AiSuggestionField; value: string | number; label: string; extractionKind: ExtractionKind; raw: string }[];
   details: { name: string; value: string | number | boolean; unit: string | null }[];
   abstained: boolean;
   abstainReason: string | null;
@@ -48,6 +48,21 @@ export const messages = {
       },
       () => [],
     ),
+
+  /** The conversations of clients whose name, phone or messages match, older messages included. */
+  search: async (text: string): Promise<ConversationSummary[]> => {
+    const query = text.trim().toLowerCase();
+    const has = (value: string) => value.toLowerCase().includes(query);
+    const found = new Set([
+      ...getDb()
+        .messages.filter((m) => has(m.body))
+        .map((m) => m.leadId),
+      ...activeLeads()
+        .filter((l) => has(`${l.name.en} ${l.name.ar} ${l.phone}`))
+        .map((l) => l.id),
+    ]);
+    return (await messages.inbox()).filter(({ leadId }) => found.has(leadId));
+  },
 
   list: (leadId: string): Promise<Message[]> =>
     read(

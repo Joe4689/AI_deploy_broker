@@ -2,16 +2,16 @@ import { now } from '../../logic/clock';
 import { addMinutes, ms, toIso } from '../../logic/dates';
 import { rankQueue } from '../../logic/leads';
 import { normalizeEgyptPhone } from '../../logic/phone';
-import type { Lead, LeadStage, Notification, SlotKey, SlotValue } from '../../types';
+import type { Lead, LeadStage, NoteTagRef, Notification, SlotKey, SlotValue } from '../../types';
 import type { NewLeadInput } from '../leads';
 import { DuplicatePhoneError } from '../shared';
 import { ApiError } from './http';
 import {
   areaKeyToString,
   mapLead,
+  mapNote,
   mapNotification,
   mapStageToStatus,
-  normalizeIso,
   toLocalized,
   toPropertyType,
   type BackendActivityDto,
@@ -80,12 +80,7 @@ export const leads = {
       liveHttp.get<BackendLeadDto>(`/leads/${id}`),
       liveHttp.get<TimelineResponseDto>(`/leads/${id}/timeline`, { type: 'NOTE', limit: 50 }).catch(() => ({ items: [], nextCursor: null })),
     ]);
-    const noteActivities = timeline.items.map((a) => ({
-      id: a.id,
-      text: a.content ?? '',
-      createdAt: normalizeIso(a.occurredAt),
-    }));
-    return applyQueueState(mapLead(detail, noteActivities));
+    return applyQueueState(mapLead(detail, timeline.items.map(mapNote)));
   },
 
   queue: async (): Promise<Lead[]> => {
@@ -177,8 +172,13 @@ export const leads = {
     return leads.get(id);
   },
 
-  addNote: async (id: string, text: string): Promise<Lead> => {
-    await liveHttp.post(`/leads/${id}/activities`, { type: 'NOTE', content: text });
+  addNote: async (id: string, text: string, tag?: NoteTagRef): Promise<Lead> => {
+    await liveHttp.post(`/leads/${id}/activities`, { type: 'NOTE', ...(text ? { content: text } : {}), ...tag });
+    return leads.get(id);
+  },
+
+  undoNote: async (id: string, noteId: string): Promise<Lead> => {
+    await liveHttp.post(`/leads/${id}/activities/${noteId}/undo`, {});
     return leads.get(id);
   },
 

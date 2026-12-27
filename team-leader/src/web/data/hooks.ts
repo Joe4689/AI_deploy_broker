@@ -10,6 +10,7 @@ export const keys = {
   lead: (id: string) => `lead:${id}`,
   queue: 'leads:queue',
   inbox: 'messages:inbox',
+  inboxSearch: (text: string) => `messages:inbox:${text}`,
   messages: (id: string) => `messages:${id}`,
   aiSuggestions: (id: string) => `ai-suggestions:${id}`,
   matches: (id: string) => `matches:${id}`,
@@ -29,6 +30,7 @@ export const keys = {
   notifications: 'leads:notifications',
   scoringLatest: 'scoring:latest',
   scoringRules: 'scoring:rules',
+  noteTags: 'note-tags',
   draft: (id: string) => `copilot:draft:${id}`,
   // Team leader screens. Every team write invalidates the 'team' prefix.
   teamSummary: 'team:summary',
@@ -52,6 +54,8 @@ export const useLeads = () => useResource(keys.leads, api.leads.list);
 export const useLead = (id: string | undefined) => useResource(id ? keys.lead(id) : null, () => api.leads.get(id ?? ''));
 export const useQueue = () => useResource(keys.queue, api.leads.queue);
 export const useInbox = () => useResource(keys.inbox, api.messages.inbox);
+/** Conversations found on the server. Nothing is asked for a text under 2 letters. */
+export const useInboxSearch = (text: string) => useResource(text.length >= 2 ? keys.inboxSearch(text) : null, () => api.messages.search(text));
 export const useMessages = (id: string | undefined) => useResource(id ? keys.messages(id) : null, () => api.messages.list(id ?? ''));
 export const useLeadAiSuggestions = (id: string | undefined) => useResource(id ? keys.aiSuggestions(id) : null, () => api.messages.aiSuggestions(id ?? ''));
 export const useMatches = (id: string | undefined) => useResource(id ? keys.matches(id) : null, () => api.matches.forLead(id ?? ''));
@@ -60,6 +64,7 @@ export const useToday = () => useResource(keys.today, api.metrics.today);
 export const usePerformance = () => useResource(keys.performance, api.metrics.performance);
 export const useLatestScoringRun = () => useResource(keys.scoringLatest, api.scoring.latest);
 export const useScoringRules = () => useResource(keys.scoringRules, api.scoring.rules);
+export const useNoteTags = () => useResource(keys.noteTags, api.noteTags.list);
 export const useTemplates = () => useResource(keys.templates, api.messages.templates);
 export const useWhatsApp = () => useResource(keys.whatsapp, api.settings.whatsapp);
 export const useNotifications = () => useResource(keys.notifications, api.leads.notifications);

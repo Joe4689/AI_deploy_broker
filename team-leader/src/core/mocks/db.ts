@@ -1,4 +1,4 @@
-import type { AgendaItem, AgendaSuggestion, CallLog, CoachingNote, CopilotPattern, CorrectionPayload, Lang, Lead, Message, Notification, OneOnOne, TargetSplit, UserSettings, Visit } from '../types';
+import type { AgendaItem, AgendaSuggestion, CallLog, CoachingNote, CopilotPattern, CorrectionPayload, Lang, Lead, Message, NoteTag, Notification, OneOnOne, TargetSplit, UserSettings, Visit } from '../types';
 import * as seed from './seed';
 
 /** Everything the demo "server" stores. */
@@ -13,6 +13,7 @@ export interface MockDb {
   agenda: AgendaItem[];
   suggestions: AgendaSuggestion[];
   notifications: Notification[];
+  noteTags: NoteTag[];
   corrections: (CorrectionPayload & { at: string })[];
   settings: UserSettings;
   /* Team leader */
@@ -34,7 +35,7 @@ export interface KeyValueStorage {
 }
 
 const STORAGE_KEY = 'brokeriq.teamleader.v1';
-const VERSION = 5;
+const VERSION = 6;
 
 let storage: KeyValueStorage | null = null;
 let cache: MockDb | null = null;
@@ -57,6 +58,7 @@ function fresh(): MockDb {
     agenda: clone(seed.agenda),
     suggestions: clone(seed.agendaSuggestions),
     notifications: clone(seed.notifications),
+    noteTags: clone(seed.noteTags),
     corrections: [],
     settings: seed.defaultSettings(initialLanguage),
     reviews: clone(seed.coachingReviews),
