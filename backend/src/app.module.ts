@@ -5,7 +5,6 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ClsModule } from 'nestjs-cls';
 import { ActivitiesModule } from './activities/activities.module';
 import { ScoringModule } from './scoring/scoring.module';
-import { AiCostsModule } from './ai-costs/ai-costs.module';
 import { AiFeedbackModule } from './ai-feedback/ai-feedback.module';
 import { AuthModule } from './auth/auth.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
@@ -71,7 +70,6 @@ import { ScheduleModule } from '@nestjs/schedule';
     TeamModule,
     CoachingModule,
     AiFeedbackModule,
-    AiCostsModule,
   ],
   providers: [
     {

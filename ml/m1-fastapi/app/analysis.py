@@ -2,8 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from concurrent.futures import ThreadPoolExecutor, wait
-from contextvars import copy_context
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from .providers import IntentProvider, InvalidOutput, SlotProvider
@@ -68,16 +67,12 @@ def analyze_message(request: AnalyzeRequest, intent_provider: IntentProvider, sl
         reason: str | None = "arabizi"
     else:
         context = [{"role": item.get("role", "client"), "text": clean(item.get("text", ""))[0]} for item in request.context]
-        extracting = _pool.submit(copy_context().run, slot_provider.extract, context, text, request.timestamp)
+        extracting = _pool.submit(slot_provider.extract, context, text, request.timestamp)
         try:
             reading = intent_provider.predict(context, text)
             found = extracting.result()
         except InvalidOutput:
-            wait([extracting])  # its cost still has to be counted
             reason = "invalid_output"
-        except Exception:
-            wait([extracting])
-            raise
         else:
             slots = found.slots
             scores = {name: round(float(value), 4) for name, value in reading.scores.items()}

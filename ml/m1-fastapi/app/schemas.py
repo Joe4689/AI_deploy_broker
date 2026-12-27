@@ -69,12 +69,6 @@ class Slot(BaseModel):
     source: str = "model+rule"
 
 
-class PaidCall(BaseModel):
-    """One call to a hosted model."""
-    model: str
-    cost_usd: float | None = Field(description="What OpenRouter charged in US dollars, or null when it did not say")
-
-
 class AnalysisResult(BaseModel):
     intents: list[str]
     intent_scores: dict[str, float]
@@ -88,4 +82,3 @@ class AnalysisResult(BaseModel):
     model_version: str = Field(description="Version of the slot provider")
     normalizer_version: str
     trace_id: str
-    paid_calls: list[PaidCall] = Field(default_factory=list)

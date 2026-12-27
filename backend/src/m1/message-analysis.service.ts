@@ -5,7 +5,6 @@ import {
   MessageAnalysisStatus,
   Prisma,
 } from '@prisma/client';
-import { AiCostsService } from '../ai-costs/ai-costs.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { M1Client } from './m1.client';
 import {
@@ -54,7 +53,6 @@ export class MessageAnalysisService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly m1Client: M1Client,
-    private readonly aiCostsService: AiCostsService,
   ) {}
 
   /**
@@ -285,9 +283,7 @@ export class MessageAnalysisService {
   ): Promise<ReadOutcome> {
     let result: M1AnalysisResult;
     try {
-      result = await this.m1Client.analyze(request, analysisId, (calls) =>
-        this.aiCostsService.record(brokerageId, calls),
-      );
+      result = await this.m1Client.analyze(request, analysisId);
     } catch (error: unknown) {
       return this.handleFailure(brokerageId, analysisId, attempt, error);
     }

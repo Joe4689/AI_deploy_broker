@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { AiCostsModule } from '../ai-costs/ai-costs.module';
 import { LeadsModule } from '../leads/leads.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AiSuggestionsController } from './ai-suggestions.controller';
@@ -8,7 +7,7 @@ import { M1Client } from './m1.client';
 import { MessageAnalysisService } from './message-analysis.service';
 
 @Module({
-  imports: [PrismaModule, LeadsModule, AiCostsModule],
+  imports: [PrismaModule, LeadsModule],
   controllers: [AiSuggestionsController],
   providers: [M1Client, MessageAnalysisService, AiSuggestionsService],
   exports: [M1Client, MessageAnalysisService, AiSuggestionsService],

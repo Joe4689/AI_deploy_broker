@@ -3,15 +3,12 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
-from contextvars import ContextVar
 from typing import Any
 
 import httpx
 
+from . import costs
 from .providers import InvalidOutput, ProviderTimeout, ProviderUnavailable
-from .schemas import PaidCall
 
 # Fixed here on purpose: no setting or message can send client text or the key anywhere else
 BASE_URL = "https://openrouter.ai/api/v1"
@@ -23,18 +20,6 @@ _CODES = {401: "provider_key_rejected", 402: "provider_out_of_credit", 403: "pro
 _TIMEOUTS = {408, 504, 524}
 
 logger = logging.getLogger("m1.openrouter")
-_paid_calls: ContextVar[list[PaidCall] | None] = ContextVar("paid_calls", default=None)
-
-
-@contextmanager
-def track_paid_calls() -> Iterator[list[PaidCall]]:
-    """Collects the calls made inside the block that OpenRouter charges for, also when the block fails."""
-    calls: list[PaidCall] = []
-    token = _paid_calls.set(calls)
-    try:
-        yield calls
-    finally:
-        _paid_calls.reset(token)
 
 
 class OpenRouter:
@@ -72,10 +57,9 @@ class OpenRouter:
             outcome = type(error).__name__
             raise ProviderUnavailable("provider_unreachable") from error
         finally:
-            calls = _paid_calls.get()
             # A call with no answer in time may still be charged, and nobody says how much
-            if calls is not None and (cost is not None or outcome in ("200", "timeout")):
-                calls.append(PaidCall(model=str(body.get("model")), cost_usd=cost))
+            if cost is not None or outcome in ("200", "timeout"):
+                costs.record(str(body.get("model")), cost)
             logger.info(
                 "openrouter model=%s outcome=%s ms=%d cost=%s",
                 body.get("model"), outcome, (time.perf_counter() - started) * 1000, cost,

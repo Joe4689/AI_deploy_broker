@@ -53,6 +53,20 @@ Any wrong or missing setting stops the service at start, so a typo never changes
 Without the demo script, start the service with `uvicorn app.main:app --port 8000 --env-file .env`, and set
 `M1_TIMEOUT_MS=20000` in the backend: M1 waits up to 12 seconds for a model.
 
+## Follow the cost
+
+```bash
+python -m app.costs                                  # the last 30 days, day by day
+python -m app.costs --days 1                         # today
+python -m app.costs --by month --days 365            # or --by week
+python -m app.costs --from 2026-12-01 --to 2026-12-15
+```
+
+M1 writes every paid call to `costs.jsonl`, also from the demo and the quality test, and git ignores it. The command
+needs only Python, not the `.venv`. Costs from before this file existed are on OpenRouter's
+[Activity page](https://openrouter.ai/activity), which also has the final numbers. `M1_COST_FILE` puts the file
+somewhere else.
+
 ## Measure quality
 
 ```bash
@@ -79,5 +93,6 @@ The last results are in [`eval/results.md`](eval/results.md).
 | `app/jev.py` | The question asked for each intent |
 | `app/gpt.py` | The slot prompt, and the checks on every slot it returns |
 | `app/openrouter.py` | The only place that calls outside |
+| `app/costs.py` | The cost of each paid call, and the command that adds them up |
 | `app/settings.py` | Chooses the providers |
 | `app/analysis.py` | One message in, one checked reading out |

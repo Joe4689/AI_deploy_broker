@@ -72,7 +72,6 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 | F9 | A timer can start runs | With the interval set, a run starts with no press. With it empty, none does |
 | F10 | Nothing is written to a lead's profile without the broker | Suggestions still need **Apply** |
 | F11 | A team leader edits their team's points from the site | The next press scores that team's open leads with the new points, with no new model calls, and no other team changes |
-| F12 | A team leader sees what the AI models cost in a period | Total, per day or month and per model, for any two dates ([ADR 9](../adr/0009-ai-cost-history.md)) |
 
 ### Non-functional
 
@@ -377,13 +376,6 @@ erDiagram
         string savedById FK
         datetime savedAt
     }
-    ai_calls {
-        string id PK
-        string brokerageId FK
-        string model
-        decimal costUsd "null when not reported"
-        datetime calledAt
-    }
 ```
 
 - `leads` gains `currentScoreId`. The existing `leads.score` is kept in step with it in the same
@@ -391,12 +383,11 @@ erDiagram
 - `message_analyses` keeps its shape. Its intent and slot values only gain new names.
 - `lead_scores` is add-only. It is the history behind the trend and the training data for M2 V2.
 - `scoring_rules` is add-only too. A team's newest version is the one in use. With no row, the thesis points apply.
-- `ai_calls` is add-only and points at no lead, message or user.
 - **Constraints:** one `lead_scores` row per run and lead, and one `scoring_rules` row per team and
-  version. All four new tables have `brokerageId`, a
+  version. All three new tables have `brokerageId`, a
   row-level security policy and grants, like every other table.
 - **Indexes:** `scoring_runs (brokerageId, status)`, `scoring_runs (brokerageId, startedAt)`,
-  `lead_scores (brokerageId, leadId, scoredAt)`, `ai_calls (brokerageId, calledAt)`.
+  `lead_scores (brokerageId, leadId, scoredAt)`.
 - **Deletes:** deleting a lead deletes its scores. Deleting a user keeps the run without its starter.
 - **Migration:** adds only, so the previous backend version still runs on the new schema. The seed stops
   writing invented scores.
@@ -415,7 +406,6 @@ the detailed reference.
 | `GET /scoring-runs/:id` | Anyone the run covers, their team leader, or its starter | The run. `404` for everyone else |
 | `GET /scoring-rules` | Broker, team leader | The points of the caller's team, their version, who saved them and when, and the thesis points |
 | `PUT /scoring-rules` | Team leader | Saves a new version for their team. `400` lists every value out of range. `409` (`RULES_CHANGED`) when someone else saved first |
-| `GET /ai-costs?from=&to=` | Team leader | What the paid models cost from one day to another, both included |
 
 | Error on `POST` | Code | Meaning |
 |---|---|---|
@@ -543,6 +533,8 @@ An out-of-credit or down provider does not use up a message's 3 attempts, so an 
 messages to review.
 
 - **Logged:** run id, counts, time taken, provider, version, cost and error code. Never message text.
+- **Cost:** each paid call is saved to a local file, and `python -m app.costs` adds up any period
+  ([ADR 9](../adr/0009-ai-cost-history.md)). It is for the developer and not on the site.
 - **Watched:** failed messages per run, abstain rate, run time, cost per run, share of each bucket, and
   "score is wrong" feedback, which the web app already collects.
 - **Alerts:** for the demo, the run result on the page. A hosted version alerts when two runs in a row fail.
