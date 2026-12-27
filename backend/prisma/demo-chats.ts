@@ -4,6 +4,7 @@ import 'dotenv/config';
 import {
   ActivityDirection,
   ActivityType,
+  NoteTagStatus,
   Prisma,
   PrismaClient,
 } from '@prisma/client';
@@ -30,11 +31,16 @@ const CHATS: Record<string, DemoMessage[]> = {
     [150 * MINUTE, 'broker', 'على ٨ سنين بمقدم ١٠٪'],
     [140 * MINUTE, 'client', 'حلو جدا، ينفع أعاين الشقة بكرة بعد العصر؟'],
   ],
-  // Mona El-Sayed: likes the unit, pushes on the price
+  // Mona El-Sayed: likes the unit, pushes on the price, then complains that nobody answers
   clh1cairo0001000000000002: [
     [28 * HOUR, 'client', 'الدوبلكس اللي بعتيه امبارح سعره كام؟'],
     [27 * HOUR, 'broker', 'سعره ١١ مليون ونص يا فندم'],
     [25 * HOUR, 'client', 'غالي أوي عليا، آخر سعر كام لو دفعت كاش؟'],
+    [
+      3 * HOUR,
+      'client',
+      'بقالي يوم كامل مستنية ومحدش عبرني، المعاملة دي مش كويسة خالص',
+    ],
   ],
   // Hassan Mostafa: was keen, then postponed
   clh1cairo0001000000000003: [
@@ -75,7 +81,7 @@ const CHATS: Record<string, DemoMessage[]> = {
     [22 * HOUR, 'broker', 'مساء الخير، عندنا وحدات جديدة ممكن تعجب حضرتك'],
     [20 * HOUR, 'client', 'لو سمحت متكلمنيش تاني وشيلوا رقمي من عندكم'],
   ],
-  // Nader Seif, the team leader's own client: an investor who has to ask at home
+  // Nader Seif, the team leader's own client: short prices, a wish between the lines, and he has to ask at home
   clh1cairo0001000000000010: [
     [
       9 * HOUR,
@@ -83,6 +89,11 @@ const CHATS: Record<string, DemoMessage[]> = {
       'مين المطور؟ والإيجار ممكن يجيب عائد قد إيه في السنة؟',
     ],
     [8 * HOUR, 'broker', 'هبعت لحضرتك ملف كامل عن الشركة والعائد'],
+    [
+      7.5 * HOUR,
+      'client',
+      'معايا من ٥ لـ ٧، وعندي ٣ عيال وعايزهم يلعبوا قدامي في الجنينة، بس بلاش أكتوبر',
+    ],
     [7 * HOUR, 'client', 'تمام، هاخد رأي مراتي الأول وأرد عليك'],
   ],
   // Youssef El-Masry: Arabic in Latin letters
@@ -105,6 +116,36 @@ const CHATS: Record<string, DemoMessage[]> = {
   ],
 };
 
+const TEAM_TAG = 'clh1demotag00000000000001';
+
+/** A tag with an agent's own points, so the team leader has something to approve. */
+const teamTag = {
+  id: TEAM_TAG,
+  teamId: 'team-cairo-prime',
+  createdById: 'usr-cairo-broker-1',
+  name: 'عميل قديم',
+  description: 'اشترى مننا قبل كده وراجع يشتري تاني',
+  points: 15,
+  reason: 'العملاء القدام بيقرروا بسرعة',
+  suggestedIntent: 'follow_up',
+  status: NoteTagStatus.WAITING,
+};
+
+type DemoNote = Pick<
+  Prisma.ActivityUncheckedCreateInput,
+  'content' | 'readyTag' | 'noteTagId'
+> & { ago: number };
+
+/** What the agents heard outside the chat. */
+const NOTES: Record<string, DemoNote> = {
+  clh1cairo0001000000000001: {
+    ago: 2 * HOUR,
+    readyTag: 'MADE_AN_OFFER',
+    content: 'كلمني وعرض ٦ مليون و٧٠٠',
+  },
+  clh1cairo0001000000000004: { ago: 4 * HOUR, noteTagId: TEAM_TAG },
+};
+
 async function main(): Promise<void> {
   const connectionString =
     process.env.DATABASE_ADMIN_URL ?? process.env.DATABASE_URL;
@@ -116,6 +157,14 @@ async function main(): Promise<void> {
     const leads = await prisma.lead.findMany({
       where: { id: { in: Object.keys(CHATS) } },
       select: { id: true, brokerageId: true, assignedToId: true },
+    });
+    const { brokerageId: tagBrokerageId } = await prisma.team.findUniqueOrThrow(
+      {
+        where: { id: teamTag.teamId },
+      },
+    );
+    await prisma.noteTag.create({
+      data: { ...teamTag, brokerageId: tagBrokerageId },
     });
     for (const { id: leadId, brokerageId, assignedToId } of leads) {
       const chat = CHATS[leadId];
@@ -134,6 +183,19 @@ async function main(): Promise<void> {
           occurredAt: new Date(now - ago),
         }),
       );
+      const note = NOTES[leadId];
+      if (note) {
+        const { ago, ...said } = note;
+        activities.push({
+          id: `demo-note-${leadId}`,
+          brokerageId,
+          leadId,
+          userId: assignedToId!,
+          type: ActivityType.NOTE,
+          occurredAt: new Date(now - ago),
+          ...said,
+        });
+      }
       await prisma.activity.createMany({ data: activities });
       const lastFromBroker = chat.findLast(([, from]) => from === 'broker');
       if (lastFromBroker) {
