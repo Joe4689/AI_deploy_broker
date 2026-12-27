@@ -26,25 +26,30 @@ and decides what to do with it. How to run it is in the [README](README.md).
   "intents": ["price_inquiry", "financing"],
   "intent_scores": { "price_inquiry": 0.66, "financing": 0.66, "other": 0.03 },
   "slots": [
-    { "name": "payment_type", "raw": "تقسيط", "clean": "installments", "unit": null, "confidence": 0.94, "source": "rule" },
-    { "name": "total_price", "raw": "3 ل 5 مليون", "clean": { "min": 3000000, "max": 5000000 }, "unit": "EGP", "confidence": 0.84, "source": "rule" }
+    { "name": "payment_type", "raw": "تقسيط", "clean": "installments", "unit": null, "extraction_kind": "explicit", "confidence": 0.94, "source": "rule" },
+    { "name": "total_price", "raw": "3 ل 5 مليون", "clean": { "min": 3000000, "max": 5000000 }, "unit": "EGP", "extraction_kind": "explicit", "confidence": 0.84, "source": "rule" }
   ],
   "abstained": false,
   "abstain_reason": null,
   "warnings": ["currency_assumed_EGP"],
   "intent_provider": "keywords",
-  "intent_provider_version": "keywords-2.0.0",
+  "intent_provider_version": "keywords-2.1.0",
   "calibration_version": "none",
-  "model_version": "rules-2.3.0",
+  "model_version": "rules-3.0.0",
   "normalizer_version": "normalizer-2.0.0",
   "trace_id": "tr_abc123"
 }
 ```
 
 - `intent_scores` holds every intent. It is shortened here.
-- `clean` is one value or a range. `raw` is the exact text, after cleaning.
+- `clean` is one value or a range. A range with `"max": null` is open, as in "4 bedrooms or more". `raw` is the exact text, after cleaning.
 - A `monthly_installment` slot also has `period`: `monthly`, `quarterly`, `semi_annual`, `yearly`, or null when the
   client does not say. Its `clean` is the amount per period, never converted to a month. Other slots have null.
+- `extraction_kind` says how the value was found: `explicit` in the client's words, `inferred` from what they mean,
+  or `calculated` by a rule. When it is not `explicit`, `reason` says why: `shorthand` ("budget 7"), `implied_wish`,
+  `location_of_project`, `relative_date` or `months_to_years`.
+- An `excluded` slot is something the client refuses. Its `kind` says what: `location`, `project`, `property_type`,
+  `area_m2`, `floor` or `features`. Other slots have null.
 - `model_version` is the version of the slot provider.
 - `other` is a valid intent, not an abstention.
 
@@ -67,7 +72,24 @@ When `abstained` is true, a person reviews the message and nothing from it reach
 After a 503 or 504 the message was not read. The caller keeps it and tries again.
 
 A hosted slot's `confidence` says which checks it passed. It is not a probability: 0.90 means a rule gives the
-same value, and 0.70 means the words are in the message but no rule can confirm the value.
+same value, 0.70 means the words are in the message but no rule can confirm the value, and 0.50 means the amount is too
+small to be right. The backend ignores slots below 0.60.
+
+## `POST /v1/match-tag`
+
+Finds the intent closest to a tag that an agent writes for a lead. The slot provider's model answers, or the word list.
+
+```json
+{ "name": "Waits for a bonus", "description": "Will buy when the yearly bonus is paid" }
+```
+
+```json
+{ "intent": "timeline_postponement", "sure": true, "matcher_version": "gpt-6-luna+t1" }
+```
+
+- `intent` is null when nothing fits. It is never `opt_out`, `wrong_number_or_invalid`, `listing_forward` or `other`.
+- The word list is never `sure`. The agent always confirms or changes the answer.
+- Phones, links and emails are removed first. Errors are the same as for `/v1/analyze`.
 
 ## Intents and slots
 

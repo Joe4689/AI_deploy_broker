@@ -15,6 +15,7 @@ uvicorn app.main:app --reload --port 8000
 - API docs: http://localhost:8000/docs
 - Health: `GET /healthz`
 - Analyze: `POST /v1/analyze`
+- Match an agent's tag to an intent: `POST /v1/match-tag`
 - Tests: `pytest -q`
 
 Without `python3-venv`, create the environment with [uv](https://docs.astral.sh/uv/) instead:
@@ -73,10 +74,10 @@ somewhere else.
 python -m eval.run --out report.md
 ```
 
-This reads 245 invented messages with known answers ([`eval/messages.jsonl`](eval/messages.jsonl)) with the
+This reads 308 invented messages with known answers ([`eval/messages.jsonl`](eval/messages.jsonl)) with the
 providers chosen in the environment, and reports results per intent and slot, time and cost. With hosted
 models it spends credit, so it is never part of the automatic tests. It stops at $0.05 unless `--max-cost` says
-otherwise, and `--every 5` reads only every fifth message.
+otherwise. `--every 5` reads only every fifth message, and `--from-row 266` skips the ones before it.
 
 The last results are in [`eval/results.md`](eval/results.md).
 
@@ -84,13 +85,16 @@ The last results are in [`eval/results.md`](eval/results.md).
 
 | File | What it holds |
 |---|---|
-| `app/schemas.py` | Request and response, the 24 intents and the 19 slots |
+| `app/schemas.py` | Request and response, the 25 intents and the 23 slots |
 | `app/text.py` | Cleaning, Arabizi detection, redaction |
-| `app/amounts.py` | Reading amounts such as "مليون ونص" and "3-5 million" |
-| `app/vocabulary.py` | Known property types, places, projects and currencies |
+| `app/amounts.py` | Reading amounts such as "مليون ونص", "3-5 million" and "budget 7" |
+| `app/polarity.py` | Whether the client wants a detail or refuses it |
+| `app/delivery.py` | Delivery dates such as "next year" and "ready" |
+| `app/vocabulary.py` | Known property types, places, projects with their places, and currencies |
 | `app/providers.py` | What M1 needs from any model, and the three ways one can fail |
 | `app/keywords.py` | The `keywords` and `rules` providers |
 | `app/jev.py` | The question asked for each intent |
+| `app/tags.py` | The closest intent to a tag that an agent writes |
 | `app/gpt.py` | The slot prompt, and the checks on every slot it returns |
 | `app/openrouter.py` | The only place that calls outside |
 | `app/costs.py` | The cost of each paid call, and the command that adds them up |
