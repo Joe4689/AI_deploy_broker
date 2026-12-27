@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO_PASSWORD } from '../playwright.config.ts';
 
+// The API allows 5 sign-ins a minute, so the tests share them
 async function signIn(page: Page, user: string) {
   await page.goto('/');
   await page.getByLabel('Email').fill(`${user}@brokeriq.com`);
@@ -50,7 +51,7 @@ test('a broker logs a client message, presses Score leads and sees why', async (
   await expect(box.getByRole('listitem').filter({ hasText: 'Extras' })).toContainText('Garden');
 });
 
-test("a team leader scores the team, then changes the team's points", async ({ page }) => {
+test("a team leader scores the team, changes the team's points and hears about a complaint", async ({ page }) => {
   await signIn(page, 'leader.cairo');
   await page.goto('/team/leads');
   await press(page);
@@ -71,6 +72,19 @@ test("a team leader scores the team, then changes the team's points", async ({ p
   await expect(row(page, 'Sherif Radwan')).toContainText('Cold');
   await page.getByRole('button', { name: 'Score leads' }).click();
   await expect(row(page, 'Sherif Radwan')).toContainText('Warm', { timeout: 20_000 });
+
+  // Mona complained in her chat
+  await page.reload();
+  await page.getByRole('button', { name: /notifications/i }).click();
+  await expect(page.getByText(/Mona El-Sayed/).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // An older message, not the last one of the chat
+  await page.goto('/chats');
+  await page.getByPlaceholder('Search chats').fill('المطور');
+  await expect(page.getByRole('link', { name: /Nader Seif/ })).toBeVisible();
+  await page.getByPlaceholder('Search chats').fill('مفيش حاجة زي دي');
+  await expect(page.getByText('No chats match')).toBeVisible();
 });
 
 test('a broker sees the points but cannot change them', async ({ page }) => {
@@ -83,7 +97,7 @@ test('a broker sees the points but cannot change them', async ({ page }) => {
 
 test('a broker tags a note, and the team leader approves the tag', async ({ page, browser }) => {
   await signIn(page, 'broker1.cairo');
-  await page.goto('/leads/clh1cairo0001000000000011?tab=notes');
+  await page.goto('/leads/clh1cairo0001000000000005?tab=notes');
   await page.getByRole('button', { name: 'New tag' }).click();
   await page.getByLabel('Tag name').fill('Sold the old flat');
   await page.getByLabel('What it means').fill('The money is ready now');
@@ -107,22 +121,7 @@ test('a broker tags a note, and the team leader approves the tag', async ({ page
 
   await page.goto('/leads');
   await press(page);
-  await page.goto('/leads/clh1cairo0001000000000011');
+  await page.goto('/leads/clh1cairo0001000000000005');
   await expect(page.getByText(/Sold the old flat.* · note by Amr Hassan/).first()).toBeVisible();
   await leader.close();
-});
-
-test('a complaint reaches the team leader, and older messages can be searched', async ({ page }) => {
-  await signIn(page, 'leader.cairo');
-  await page.goto('/team/leads');
-  await press(page);
-  await page.reload();
-  await page.getByRole('button', { name: /notifications/i }).click();
-  await expect(page.getByText(/Mona El-Sayed/).first()).toBeVisible();
-
-  await page.goto('/chats');
-  await page.getByPlaceholder('Search chats').fill('المطور');
-  await expect(page.getByRole('link', { name: /Nader Seif/ })).toBeVisible();
-  await page.getByPlaceholder('Search chats').fill('مفيش حاجة زي دي');
-  await expect(page.getByText('No chats match')).toBeVisible();
 });

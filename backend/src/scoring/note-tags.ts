@@ -21,9 +21,7 @@ export const TAG_NAME_MAX = 40;
 export const TAG_DESCRIPTION_MAX = 200;
 const SIMILAR_FROM = 0.6;
 
-export function isPointsIntent(
-  intent: string | null,
-): intent is PointsIntent {
+export function isPointsIntent(intent: string | null): intent is PointsIntent {
   return (POINTS_INTENTS as readonly (string | null)[]).includes(intent);
 }
 
