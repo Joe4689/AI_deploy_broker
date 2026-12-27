@@ -5,6 +5,7 @@ import {
   ActivityDirection,
   ActivityType,
   NoteTagStatus,
+  NotificationType,
   Prisma,
   PrismaClient,
 } from '@prisma/client';
@@ -39,7 +40,7 @@ const CHATS: Record<string, DemoMessage[]> = {
     [
       3 * HOUR,
       'client',
-      'بقالي يوم كامل مستنية ومحدش عبرني، المعاملة دي مش كويسة خالص',
+      'بقالي يوم كامل مستنية ومحدش رد عليا، المعاملة دي مش كويسة خالص',
     ],
   ],
   // Hassan Mostafa: was keen, then postponed
@@ -92,7 +93,7 @@ const CHATS: Record<string, DemoMessage[]> = {
     [
       7.5 * HOUR,
       'client',
-      'معايا من ٥ لـ ٧، وعندي ٣ عيال وعايزهم يلعبوا قدامي في الجنينة، بس بلاش أكتوبر',
+      'ميزانيتي من ٥ لـ ٧، وعندي ٣ عيال وعايزهم يلعبوا قدامي في الجنينة، بس بلاش أكتوبر',
     ],
     [7 * HOUR, 'client', 'تمام، هاخد رأي مراتي الأول وأرد عليك'],
   ],
@@ -158,14 +159,26 @@ async function main(): Promise<void> {
       where: { id: { in: Object.keys(CHATS) } },
       select: { id: true, brokerageId: true, assignedToId: true },
     });
-    const { brokerageId: tagBrokerageId } = await prisma.team.findUniqueOrThrow(
-      {
+    const { brokerageId: tagBrokerageId, leaderId } =
+      await prisma.team.findUniqueOrThrow({
         where: { id: teamTag.teamId },
-      },
-    );
+      });
     await prisma.noteTag.create({
       data: { ...teamTag, brokerageId: tagBrokerageId },
     });
+    if (leaderId) {
+      await prisma.notification.create({
+        data: {
+          brokerageId: tagBrokerageId,
+          userId: leaderId,
+          type: NotificationType.NOTE_TAG_WAITING,
+          title: 'A note tag waits for you',
+          body: `Amr Hassan added "${teamTag.name}"`,
+          entityId: teamTag.id,
+          dedupeKey: `note-tag-waiting:${teamTag.id}`,
+        },
+      });
+    }
     for (const { id: leadId, brokerageId, assignedToId } of leads) {
       const chat = CHATS[leadId];
       const activities = chat.map(

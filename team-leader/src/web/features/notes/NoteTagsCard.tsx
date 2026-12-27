@@ -82,8 +82,8 @@ function TagRow({ tag, canManage, limit }: { tag: NoteTag; canManage: boolean; l
           </Text>
         ) : null}
       </div>
-      <Text variant="body6" tone="secondary" dir="auto" className="text-start">
-        {tag.description}
+      <Text variant="body6" tone="secondary">
+        <bdi>{tag.description}</bdi>
       </Text>
       {isWaiting && tag.ownPoints !== null ? (
         <Text variant="body6">

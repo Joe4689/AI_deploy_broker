@@ -80,3 +80,49 @@ test('a broker sees the points but cannot change them', async ({ page }) => {
   await expect(page.getByRole('spinbutton')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Save points' })).toHaveCount(0);
 });
+
+test('a broker tags a note, and the team leader approves the tag', async ({ page, browser }) => {
+  await signIn(page, 'broker1.cairo');
+  await page.goto('/leads/clh1cairo0001000000000011?tab=notes');
+  await page.getByRole('button', { name: 'New tag' }).click();
+  await page.getByLabel('Tag name').fill('Sold the old flat');
+  await page.getByLabel('What it means').fill('The money is ready now');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: /Set your own points/ }).click();
+  await page.getByRole('spinbutton', { name: 'Points' }).fill('12');
+  await page.getByLabel('Why these points?').fill('Can pay in cash');
+  await page.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(page.getByRole('button', { name: /^Sold the old flat/, pressed: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Sold the old flat' })).toContainText('Amr Hassan');
+
+  const leader = await browser.newPage();
+  await signIn(leader, 'leader.cairo');
+  await leader.getByRole('button', { name: /notifications/i }).click();
+  await leader.getByText(/Sold the old flat/).click();
+  const tag = leader.getByRole('listitem', { name: 'Sold the old flat' });
+  await expect(tag).toContainText(/Amr Hassan asks for .*\+12/);
+  await tag.getByRole('button', { name: 'Approve' }).click();
+  await expect(tag.getByText('Waiting for approval')).toHaveCount(0);
+
+  await page.goto('/leads');
+  await press(page);
+  await page.goto('/leads/clh1cairo0001000000000011');
+  await expect(page.getByText(/Sold the old flat.* · note by Amr Hassan/).first()).toBeVisible();
+  await leader.close();
+});
+
+test('a complaint reaches the team leader, and older messages can be searched', async ({ page }) => {
+  await signIn(page, 'leader.cairo');
+  await page.goto('/team/leads');
+  await press(page);
+  await page.reload();
+  await page.getByRole('button', { name: /notifications/i }).click();
+  await expect(page.getByText(/Mona El-Sayed/).first()).toBeVisible();
+
+  await page.goto('/chats');
+  await page.getByPlaceholder('Search chats').fill('المطور');
+  await expect(page.getByRole('link', { name: /Nader Seif/ })).toBeVisible();
+  await page.getByPlaceholder('Search chats').fill('مفيش حاجة زي دي');
+  await expect(page.getByText('No chats match')).toBeVisible();
+});
