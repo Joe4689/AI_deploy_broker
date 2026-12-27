@@ -1,5 +1,4 @@
 import { NoteTagStatus } from '@prisma/client';
-import type { M1Intent } from '../m1/m1.types';
 import { NOTES_LIMIT } from './score-lead';
 import { POINTS_INTENTS, PointsIntent, ScoringPoints } from './scoring-points';
 
@@ -23,7 +22,7 @@ export const TAG_DESCRIPTION_MAX = 200;
 const SIMILAR_FROM = 0.6;
 
 export function isPointsIntent(
-  intent: M1Intent | string | null,
+  intent: string | null,
 ): intent is PointsIntent {
   return (POINTS_INTENTS as readonly (string | null)[]).includes(intent);
 }
