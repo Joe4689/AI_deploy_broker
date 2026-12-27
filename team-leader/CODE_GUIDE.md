@@ -223,7 +223,7 @@ All the API files together form one object called `api`:
 | File | Functions | Used for |
 |---|---|---|
 | `leads.ts` | `list`, `get`, `queue`, `snooze`, `resolve`, `restore`, `create`, `setStage`, `updateSlot`, `addNote`, `notifications` | Customers. `queue()` returns today's "Next up" list. |
-| `messages.ts` | `inbox`, `list`, `send`, `retry`, `markRead`, `revertProfileUpdate`, `templates` | WhatsApp chats. `send` refuses free text if the 24-hour window is closed. |
+| `messages.ts` | `inbox`, `list`, `send`, `retry`, `markRead`, `voice`, `revertProfileUpdate`, `templates` | WhatsApp chats. `send` refuses free text if the 24-hour window is closed. |
 | `calls.ts` | `list`, `log` | Phone call logs. |
 | `visits.ts` | `list`, `forLead`, `book` | Site visits. |
 | `matches.ts` | `forLead`, `setReaction`, `send` | Units that fit a customer, and the customer's reactions ("liked", "too expensive"). |
@@ -232,7 +232,8 @@ All the API files together form one object called `api`:
 | `copilot.ts` | `ask`, `draftReply` | The assistant's answers and suggested replies. |
 | `metrics.ts` | `today`, `performance` | Numbers for the Today page and My performance. |
 | `agenda.ts` | `list`, `overdue`, `toggle`, `create`, `reschedule`, `suggestions`, `dismissSuggestion` | Tasks and the calendar. |
-| `settings.ts` | `get`, `update`, `whatsapp`, `me` | User preferences and profile. |
+| `settings.ts` | `get`, `update`, `me` | User preferences and profile. |
+| `whatsapp.ts` | `status`, `connect`, `disconnect`, `senders`, `linkSender`, `ignoreSender`, `listen` | The WhatsApp connection. `listen` hears new messages and scores the moment the server has them (`web/data/useLiveUpdates.ts`). |
 | `shared.ts` | helpers | Error types and the rule "when AI is off, hide AI values". |
 | `index.ts` | | Bundles everything into `api` and exports it. |
 

@@ -49,6 +49,9 @@ import type {
   Unit,
   UnitType,
   Visit,
+  WhatsAppOffReason,
+  WhatsAppState,
+  WhatsAppStatus,
 } from '../../types';
 import { STAGES } from '../../types';
 
@@ -145,6 +148,20 @@ export interface BackendActivityDto {
   user: { id: string; fullName: string };
   tag?: { code: ReadyTagCode | null; id: string | null; name: string | null; status: 'ACTIVE' | 'WAITING' | 'REJECTED' | 'REMOVED' };
   undoneAt?: string;
+  voiceNote?: {
+    seconds: number;
+    audio: 'SAVING' | 'SAVED' | 'FAILED';
+    transcript: 'WAITING' | 'DONE' | 'FAILED';
+    confidence: number | null;
+    transcriber: string | null;
+  };
+}
+
+export interface BackendWhatsAppConnectionDto {
+  status: Uppercase<WhatsAppState>;
+  qr?: string;
+  phone?: string | null;
+  reason?: Uppercase<WhatsAppOffReason>;
 }
 
 export interface BackendAiSuggestionDto {
@@ -721,6 +738,39 @@ export function mapMessage(activity: BackendActivityDto, leadId: string, analysi
     status: 'sent',
     read: true,
     intents,
+    ...mapVoiceNote(activity),
+  };
+}
+
+function mapVoiceNote({ voiceNote, content }: BackendActivityDto): Partial<Message> {
+  if (!voiceNote) return {};
+  const { seconds, audio, transcript, confidence, transcriber } = voiceNote;
+  return {
+    kind: 'voice',
+    voice: {
+      durationSec: seconds,
+      waveform: [],
+      audio: audio.toLowerCase() as Lowercase<typeof audio>,
+      ...(transcript === 'WAITING' ? { notTranscribed: true } : {}),
+    },
+    ...(transcript === 'WAITING'
+      ? {}
+      : {
+          transcript:
+            transcript === 'DONE'
+              ? { status: 'ready', value: content ?? '', confidence: confidence ?? undefined, modelVersion: transcriber ?? '' }
+              : { status: 'unavailable', value: '', modelVersion: transcriber ?? '' },
+        }),
+  };
+}
+
+export function mapWhatsApp({ status, qr, phone, reason }: BackendWhatsAppConnectionDto): WhatsAppStatus {
+  return {
+    state: status.toLowerCase() as WhatsAppState,
+    phone: phone ?? '',
+    ...(qr ? { qr } : {}),
+    ...(reason ? { reason: reason.toLowerCase() as WhatsAppOffReason } : {}),
+    templates: [],
   };
 }
 

@@ -168,6 +168,8 @@ erDiagram
 A lead is a potential client. Everything that happens to a lead (calls, WhatsApp messages, notes,
 stage changes, reassignments) is an `activities` row. Each inbound client message gets one
 `message_analyses` row with the M1 AI result, and brokers' corrections are kept in `ai_feedback`.
+A WhatsApp voice note is an activity with a `voice_notes` row, which holds the encrypted sound. `whatsapp_senders`
+remembers who a person with a hidden number is ([ADR 13](adr/0013-live-whatsapp-with-baileys.md)).
 A `scoring_runs` row is one [scoring run](scoring/plan.md), and `lead_scores` holds its result for each lead.
 `scoring_rules` holds the points each team leader saved for their team.
 
@@ -229,6 +231,30 @@ erDiagram
         datetime completedAt
         datetime createdAt
         datetime updatedAt
+    }
+    voice_notes {
+        string id PK
+        string brokerageId FK
+        string activityId FK, UK
+        int seconds
+        string mimeType
+        VoiceAudioStatus audioStatus
+        bytes audioEncrypted "AES-256-GCM encrypted"
+        TranscriptStatus transcriptStatus "the text is in activities.content"
+        float confidence
+        string transcriberVersion
+        datetime createdAt
+    }
+    whatsapp_senders {
+        string id PK
+        string brokerageId FK
+        string userId FK "whose WhatsApp it is"
+        string hiddenIdHash "blind index"
+        string name "chosen on WhatsApp"
+        string leadId FK "null until the broker picks one"
+        boolean ignored "not a client"
+        datetime lastMessageAt
+        datetime createdAt
     }
     message_analyses {
         string id PK
@@ -322,6 +348,9 @@ erDiagram
     leads ||--o{ follow_ups : "has"
     users ||--o{ follow_ups : "owns"
     leads ||--o{ message_analyses : "has"
+    activities ||--o| voice_notes : "has the sound in"
+    users ||--o{ whatsapp_senders : "hears from"
+    leads |o--o{ whatsapp_senders : "writes as"
     activities ||--o| message_analyses : "analysed by AI"
     leads ||--o{ ai_feedback : "gets"
     users ||--o{ ai_feedback : "gives"
@@ -621,6 +650,7 @@ erDiagram
 - **Two partial unique indexes** (added in migrations, not expressible in the Prisma schema):
   at most one `ACCEPTED` offer per lead, and at most one `TO_REVIEW` coaching review per lead.
 - **Composite unique keys:** `property_options (leadId, propertyId)`, `offers (leadId, propertyId, version)`,
+  `activities (leadId, direction, whatsappMessageId)`, `whatsapp_senders (userId, hiddenIdHash)`,
   `team_targets (teamId, quarterStart)`, `broker_targets (teamTargetId, userId)`, `notifications (userId, dedupeKey)`.
 - **Deletes:** deleting a lead deletes its activities, follow-ups, property options, visits, offers,
   deal, AI analyses, AI feedback and coaching reviews (cascade); notifications and coaching sessions
@@ -644,7 +674,9 @@ erDiagram
 | FollowUpType | CALL, WHATSAPP, MEETING |
 | FollowUpStatus | PENDING, DONE, CANCELLED |
 | MessageAnalysisStatus | PENDING, DONE, FAILED |
-| ScoringTrigger | MANUAL, SCHEDULED |
+| ScoringTrigger | MANUAL, SCHEDULED, MESSAGE |
+| VoiceAudioStatus | SAVING, SAVED, FAILED |
+| TranscriptStatus | WAITING, DONE, FAILED |
 | ScoringRunStatus | RUNNING, COMPLETED, FAILED |
 | LeadScoreState | SCORED, NO_MESSAGES, DO_NOT_CONTACT, NEEDS_REVIEW |
 | AiFeedbackTarget | INTENT, SLOT, PROFILE_UPDATE, SCORE, SUGGESTION, REACTION |

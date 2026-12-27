@@ -39,6 +39,9 @@ function DatePill({ date }: { date: Date }) {
   );
 }
 
+/** Pixels from the end that still count as reading the newest message. */
+const NEAR_END = 60;
+
 function Conversation({ lead }: { lead: Lead }) {
   const t = useT();
   const toast = useToast();
@@ -52,6 +55,7 @@ function Conversation({ lead }: { lead: Lead }) {
   const draft = useDraftReply(lead.id);
   const { pendingInsert } = useOverlays();
   const scroller = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
   const now = useNow();
   const window = replyWindow(lead.lastInboundAt, now);
 
@@ -67,9 +71,14 @@ function Conversation({ lead }: { lead: Lead }) {
   }, [messages.data, lead.id]);
 
   useEffect(() => {
+    atEnd.current = true;
+  }, [lead.id]);
+  // After every render: a new message, its reading and a suggestion below the chat all move the end.
+  // A reader who scrolled up stays there
+  useEffect(() => {
     const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.data?.length]);
+    if (el && atEnd.current) el.scrollTop = el.scrollHeight;
+  });
 
   const groups = useMemo(() => {
     const out: { day: Date; items: Message[] }[] = [];
@@ -146,7 +155,14 @@ function Conversation({ lead }: { lead: Lead }) {
           {t('chat.logClientMessage')}
         </Button>
       </div>
-      <div ref={scroller} className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-200 overflow-y-auto bg-surface-primary px-300 py-300" aria-live="polite">
+      <div
+        ref={scroller}
+        onScroll={({ currentTarget: el }) => {
+          atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END;
+        }}
+        className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-200 overflow-y-auto bg-surface-primary px-300 py-300"
+        aria-live="polite"
+      >
         {messages.loading ? (
           <div className="flex flex-col gap-200">
             <Skeleton className="h-800 w-2/3" />
@@ -199,7 +215,7 @@ function Conversation({ lead }: { lead: Lead }) {
         )}
       </div>
       {pendingSuggestions.length > 0 ? (
-        <div className="flex max-h-40 flex-col gap-100 overflow-y-auto border-t border-border-primary bg-surface-secondary px-200 py-150">
+        <div className="flex max-h-[22vh] flex-col gap-100 overflow-y-auto border-t border-border-primary bg-surface-secondary px-200 py-150">
           {pendingSuggestions.map((s) => (
             <div key={s.analysisId} className="flex flex-wrap items-center justify-between gap-100 rounded-12 border border-ai-primary bg-ai-surface p-100">
               <div className="flex min-w-0 flex-1 flex-col gap-50">

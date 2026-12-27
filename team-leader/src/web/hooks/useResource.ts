@@ -70,6 +70,20 @@ export function mutateCache<T>(key: string, update: (current: T | undefined) => 
   emit(entry as Entry<unknown>);
 }
 
+/** Puts news from the server into cached data. `update` can run twice, so the second time must change nothing. */
+export function patchCache<T>(key: string, update: (current: T) => T): void {
+  const entry = cache.get(key) as Entry<T> | undefined;
+  if (!entry) return;
+  const apply = () => {
+    if (entry.data === undefined) return;
+    entry.data = update(entry.data);
+    emit(entry as Entry<unknown>);
+  };
+  apply();
+  // An answer that is on its way can be older than the news
+  void entry.promise?.then(apply);
+}
+
 export interface Resource<T> {
   data: T | undefined;
   error: Error | null;

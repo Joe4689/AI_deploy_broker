@@ -26,7 +26,8 @@ export const keys = {
   units: 'units:all',
   search: (q: string) => `units:search:${q}`,
   templates: 'messages:templates',
-  whatsapp: 'settings:whatsapp',
+  whatsapp: 'whatsapp:status',
+  whatsappSenders: 'whatsapp:senders',
   notifications: 'leads:notifications',
   scoringLatest: 'scoring:latest',
   scoringRules: 'scoring:rules',
@@ -66,7 +67,8 @@ export const useLatestScoringRun = () => useResource(keys.scoringLatest, api.sco
 export const useScoringRules = () => useResource(keys.scoringRules, api.scoring.rules);
 export const useNoteTags = () => useResource(keys.noteTags, api.noteTags.list);
 export const useTemplates = () => useResource(keys.templates, api.messages.templates);
-export const useWhatsApp = () => useResource(keys.whatsapp, api.settings.whatsapp);
+export const useWhatsApp = () => useResource(keys.whatsapp, api.whatsapp.status);
+export const useWhatsAppSenders = () => useResource(keys.whatsappSenders, api.whatsapp.senders);
 export const useNotifications = () => useResource(keys.notifications, api.leads.notifications);
 export const useSuggestions = () => useResource(keys.suggestions, api.agenda.suggestions);
 export const useUnits = () => useResource(keys.units, api.units.all);

@@ -98,6 +98,16 @@ BrokerIQ optionally connects to the M1 FastAPI service (`ml/m1-fastapi/`) to ext
 - **Lead scores:** a run reads the caller's unread messages, then scores their open leads (a team leader's run covers the whole team). Scores appear as `scoring` on the lead endpoints. Each team leader can change their team's points with `PUT /api/v1/scoring-rules`. Rules, errors and data model: [docs/scoring/plan.md](../docs/scoring/plan.md).
 - **Demo:** `npm run demo` automatically starts M1 when `ml/m1-fastapi/.venv` exists (wiring `M1_URL` and a per-run `M1_API_TOKEN`); otherwise it runs the API with AI suggestions off.
 
+## WhatsApp
+
+With `WHATSAPP_PROVIDER=baileys`, a broker links their WhatsApp number in the web app (**Settings**). Messages from their leads are then saved, pushed to the open pages, read by M1 and scored as they arrive. Why, and the limits: [ADR 13](../docs/adr/0013-live-whatsapp-with-baileys.md). How to show it: [docs/DEMO.md](../docs/DEMO.md#whatsapp).
+
+- **Environment variables:** `WHATSAPP_PROVIDER` (empty = off, `baileys`, or `simulated` for tests, which production refuses) and `WHATSAPP_SESSION_DIR` (the logins, default `.whatsapp`). Whoever has a login file can use that WhatsApp number.
+- **Endpoints:** `GET /live-events` (server-sent events), `/whatsapp/connection`, `/whatsapp/senders`, `GET /conversations`, `GET /leads/:id/voice-notes/:activityId`.
+- **To add the transcription module:** write a class that extends `Transcriber` (`src/whatsapp/voice/transcriber.ts`) and use it in `whatsapp.module.ts` in place of `NoTranscriber`. The transcript is then shown, read and scored like a typed message.
+- **To change to the official API:** write a class that extends `WhatsappProvider` (`src/whatsapp/providers/whatsapp-provider.ts`) and add it to the same module.
+- **Speed:** the log has one line for each message, with `whatsappMs` (from the client's phone to this server, up to 1 second too high because WhatsApp gives whole seconds) and `serverMs` (from this server to the push), and one more when it is scored.
+
 ## API & Documentation
 
 - Base API prefix: `http://localhost:3000/api/v1`

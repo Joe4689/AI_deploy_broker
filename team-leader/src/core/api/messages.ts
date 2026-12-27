@@ -23,6 +23,14 @@ export interface AiSuggestionItem {
   needsReview: boolean;
 }
 
+/** The row of the Chats page for a conversation whose messages were all read. */
+export const toSummary = (last: Message): ConversationSummary => ({
+  leadId: last.leadId,
+  last,
+  unread: 0,
+  transcribing: last.kind === 'voice' && last.transcript?.status === 'pending',
+});
+
 const byTime = (a: Message, b: Message) => ms(a.sentAt) - ms(b.sentAt);
 
 export const messages = {
@@ -37,12 +45,7 @@ export const messages = {
           const list = db.messages.filter((m) => m.leadId === leadId && m.kind !== 'system').sort(byTime);
           const last = list[list.length - 1];
           if (!last) continue;
-          rows.push({
-            leadId,
-            last: messageView(last),
-            unread: list.filter((m) => m.direction === 'in' && !m.read).length,
-            transcribing: last.kind === 'voice' && last.transcript?.status === 'pending',
-          });
+          rows.push({ ...toSummary(messageView(last)), unread: list.filter((m) => m.direction === 'in' && !m.read).length });
         }
         return rows.sort((a, b) => ms(b.last.sentAt) - ms(a.last.sentAt));
       },
@@ -73,6 +76,9 @@ export const messages = {
           .map(messageView),
       () => [],
     ),
+
+  /** The mock has no sound: its voice notes only look as if they play. */
+  voice: ((): Promise<Blob> => read(() => new Blob())) as (leadId: string, messageId: string) => Promise<Blob>,
 
   markRead: (leadId: string): Promise<void> =>
     write(() =>

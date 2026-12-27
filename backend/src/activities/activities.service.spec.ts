@@ -9,6 +9,7 @@ import {
   MessageAnalysisStatus,
   Role,
 } from '@prisma/client';
+import { FieldCryptoService } from '../crypto/field-crypto.service';
 import { LeadAccessService } from '../leads/leads.access.service';
 import { MessageAnalysisService } from '../m1/message-analysis.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -55,6 +56,7 @@ describe('ActivitiesService (Unit)', () => {
       mockAccessService as unknown as LeadAccessService,
       mapper,
       mockMessageAnalysisService as unknown as MessageAnalysisService,
+      {} as FieldCryptoService,
     );
   });
 

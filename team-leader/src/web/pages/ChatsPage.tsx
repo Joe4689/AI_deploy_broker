@@ -140,7 +140,7 @@ export function ChatsPage() {
   const unreadCount = (inbox.data ?? []).filter((r) => r.unread).length;
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 gap-300 lg:h-[88vh] lg:grid-cols-[var(--spacing-inbox)_minmax(0,1fr)]">
+    <div className="grid min-h-0 flex-1 grid-cols-1 gap-300 lg:h-[88vh] lg:flex-none lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[var(--spacing-inbox)_minmax(0,1fr)]">
       <section aria-labelledby="chats-title" className={cn('flex min-h-0 flex-col overflow-hidden rounded-16 border border-border-primary bg-surface-secondary', leadId && 'hidden lg:flex')}>
         <div className="flex flex-col gap-100 px-200 pt-200 pb-100">
           <div className="flex items-center gap-75">

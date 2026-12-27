@@ -87,6 +87,8 @@ enum MessageAnalysisStatus {
 enum ScoringTrigger {
   MANUAL
   SCHEDULED
+  // One lead, right after a client message arrived from WhatsApp
+  MESSAGE
 }
 
 enum ScoringRunStatus {
@@ -178,6 +180,8 @@ model Brokerage {
   leadScores LeadScore[]
   scoringRules ScoringRules[]
   noteTags NoteTag[]
+  voiceNotes VoiceNote[]
+  whatsappSenders WhatsappSender[]
   teamTargets TeamTarget[]
   brokerTargets BrokerTarget[]
   oneOnOnes OneOnOne[]
@@ -248,6 +252,7 @@ model User {
   startedScoringRuns       ScoringRun[]
   savedScoringRules        ScoringRules[]
   undoneNotes              Activity[]           @relation("UndoneNotes")
+  whatsappSenders          WhatsappSender[]
   createdNoteTags          NoteTag[]            @relation("CreatedNoteTags")
   reviewedNoteTags         NoteTag[]            @relation("ReviewedNoteTags")
   failedLoginCount Int            @default(0)
@@ -316,6 +321,7 @@ model Lead {
   currentScore    LeadScore?    @relation("CurrentLeadScore", fields: [currentScoreId], references: [id], onDelete: SetNull)
   scores          LeadScore[]   @relation("LeadScores")
   aiFeedbacks     AiFeedback[]
+  whatsappSenders WhatsappSender[]
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -357,7 +363,11 @@ model Activity {
   undoneAt        DateTime?
   undoneById      String?
   undoneBy        User?        @relation("UndoneNotes", fields: [undoneById], references: [id], onDelete: SetNull)
+  // Set on messages that came from WhatsApp itself, so that a message delivered twice is saved once
+  whatsappMessageId String?
+  voiceNote       VoiceNote?
 
+  @@unique([leadId, direction, whatsappMessageId])
   @@index([brokerageId, leadId, occurredAt])
   @@index([brokerageId, fromUserId, occurredAt])
   @@index([brokerageId, toUserId, occurredAt])
@@ -1010,6 +1020,58 @@ model AiFeedback {
   @@map("ai_feedback")
 }
 
+enum VoiceAudioStatus {
+  SAVING
+  SAVED
+  FAILED
+}
 
+enum TranscriptStatus {
+  // No transcription module has read it yet
+  WAITING
+  DONE
+  FAILED
+}
 
+// The sound of a WhatsApp voice note. Its transcript goes to activity.content, where a typed message has its text
+model VoiceNote {
+  id                 String           @id @default(cuid())
+  brokerageId        String
+  brokerage          Brokerage        @relation(fields: [brokerageId], references: [id])
+  activityId         String           @unique
+  activity           Activity         @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  seconds            Int
+  mimeType           String
+  audioStatus        VoiceAudioStatus @default(SAVING)
+  // AES-256-GCM, see FieldCryptoService.encryptBytes
+  audioEncrypted     Bytes?
+  transcriptStatus   TranscriptStatus @default(WAITING)
+  confidence         Float?
+  transcriberVersion String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
+  @@index([brokerageId, transcriptStatus])
+  @@map("voice_notes")
+}
+
+// Someone whose phone number WhatsApp hides. The broker says once which lead it is. No message text is kept here
+model WhatsappSender {
+  id            String    @id @default(cuid())
+  brokerageId   String
+  brokerage     Brokerage @relation(fields: [brokerageId], references: [id])
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hiddenIdHash  String
+  name          String?
+  leadId        String?
+  lead          Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  ignored       Boolean   @default(false)
+  lastMessageAt DateTime
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([userId, hiddenIdHash])
+  @@index([brokerageId, userId])
+  @@map("whatsapp_senders")
+}

@@ -15,3 +15,6 @@ npm-debug.log*
 
 # Coverage directory
 coverage/
+
+# WhatsApp logins: whoever has them can read and send messages as that number
+.whatsapp/

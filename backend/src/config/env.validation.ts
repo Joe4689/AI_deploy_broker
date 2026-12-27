@@ -137,6 +137,17 @@ export class EnvironmentVariables {
   @Max(30000)
   @IsOptional()
   M1_TIMEOUT_MS: number = 5000;
+
+  // Empty: WhatsApp is off. "simulated" is for tests and a demo without a phone
+  @Transform(({ obj, key }) => emptyToUndefined(obj[key]))
+  @IsIn(['baileys', 'simulated'])
+  @IsOptional()
+  WHATSAPP_PROVIDER?: 'baileys' | 'simulated';
+
+  // The WhatsApp logins. Keep this folder private, and out of git and shared backups
+  @IsString()
+  @IsOptional()
+  WHATSAPP_SESSION_DIR: string = '.whatsapp';
 }
 
 function emptyToUndefined(raw: unknown): unknown {
@@ -227,6 +238,12 @@ export function validate(
     };
     checkSsl(validatedConfig.DATABASE_URL, 'DATABASE_URL');
     checkSsl(validatedConfig.DATABASE_ADMIN_URL, 'DATABASE_ADMIN_URL');
+
+    if (validatedConfig.WHATSAPP_PROVIDER === 'simulated') {
+      throw new Error(
+        'Environment validation error: WHATSAPP_PROVIDER=simulated is not allowed in production',
+      );
+    }
 
     // Behind a TLS-terminating proxy (Railway, a load balancer) req.secure and req.ip are only
     // correct when Express trusts the proxy: with 0 every request fails the HTTPS check and all

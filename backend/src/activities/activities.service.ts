@@ -7,16 +7,16 @@ import {
 import {
   ActivityDirection,
   ActivityType,
-  CallOutcome,
   FollowUpStatus,
-  LeadStatus,
   NoteTagStatus,
   Prisma,
   User,
 } from '@prisma/client';
 import { recomputeLeadNextFollowUp } from '../follow-ups/utils/recompute-next-follow-up.util';
+import { FieldCryptoService } from '../crypto/field-crypto.service';
 import { LeadAccessService } from '../leads/leads.access.service';
-import { tryStatusTransition } from '../leads/utils/lead-transition.util';
+import { buildLeadSearchFilter } from '../leads/utils/lead-search.util';
+import { ACTIVE_LEAD_STATUSES } from '../leads/utils/lead-transition.util';
 import { MessageAnalysisService } from '../m1/message-analysis.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -26,12 +26,16 @@ import {
   TimelineResponseDto,
 } from './dto/activity.dto';
 import { CreateActivityDto } from './dto/create-activity.dto';
+import { ConversationDto } from './dto/conversation.dto';
 import { GetTimelineQueryDto } from './dto/get-timeline-query.dto';
 import { ACTIVITY_INCLUDE, ActivityMapper } from './mappers/activity.mapper';
+import { recordContact } from './utils/record-contact.util';
 import {
   decodeTimelineCursor,
   encodeTimelineCursor,
 } from './utils/timeline-cursor.util';
+
+const MAX_CONVERSATIONS = 50;
 
 @Injectable()
 export class ActivitiesService {
@@ -40,6 +44,7 @@ export class ActivitiesService {
     private readonly leadAccessService: LeadAccessService,
     private readonly mapper: ActivityMapper,
     private readonly messageAnalysisService: MessageAnalysisService,
+    private readonly crypto: FieldCryptoService,
   ) {}
 
   /**
@@ -69,42 +74,14 @@ export class ActivitiesService {
           ? new Date(dto.occurredAt)
           : new Date();
 
-        // 2. Auto first contact transition if lead is NEW and outbound interaction is answered call or WhatsApp
-        const isAutoFirstContact =
-          !isInbound &&
-          lead.status === LeadStatus.NEW &&
-          ((dto.type === ActivityType.CALL &&
-            (dto.callOutcome === CallOutcome.ANSWERED ||
-              dto.callOutcome === CallOutcome.CALLBACK_REQUESTED)) ||
-            dto.type === ActivityType.WHATSAPP);
-
-        if (isAutoFirstContact) {
-          // Best-effort: if a concurrent request already moved the lead out of NEW, the
-          // interaction is still logged below
-          await tryStatusTransition(tx, {
-            leadId: lead.id,
-            fromStatus: LeadStatus.NEW,
-            toStatus: LeadStatus.CONTACTED,
-            brokerageId: lead.brokerageId,
+        // 2. A call or message to the client moves the lead forward
+        if (!isInbound) {
+          await recordContact(tx, {
+            lead,
             userId: user.id,
-          });
-        }
-
-        // 3. Outbound CALL or WHATSAPP: lead.lastContactedAt = greatest(existing, occurredAt)
-        if (
-          !isInbound &&
-          (dto.type === ActivityType.CALL || dto.type === ActivityType.WHATSAPP)
-        ) {
-          // Conditional so a concurrent, older interaction can never move it backwards
-          await tx.lead.updateMany({
-            where: {
-              id: lead.id,
-              OR: [
-                { lastContactedAt: null },
-                { lastContactedAt: { lt: occurredAt } },
-              ],
-            },
-            data: { lastContactedAt: occurredAt },
+            occurredAt,
+            type: dto.type,
+            callOutcome: dto.callOutcome,
           });
         }
 
@@ -112,7 +89,7 @@ export class ActivitiesService {
           await this.checkNoteTag(tx, dto.noteTagId, user.id);
         }
 
-        // 4. Create primary activity
+        // 3. Create primary activity
         const createdActivity = await tx.activity.create({
           data: {
             brokerageId: lead.brokerageId,
@@ -130,7 +107,7 @@ export class ActivitiesService {
           include: ACTIVITY_INCLUDE,
         });
 
-        // 4b. Queue the client message for the next scoring run
+        // 4. Queue the client message for the next scoring run
         const aiAnalysis: AiAnalysisSummaryDto | null = isInbound
           ? await this.messageAnalysisService.createPending(tx, {
               brokerageId: lead.brokerageId,
@@ -302,5 +279,42 @@ export class ActivitiesService {
       items: items.map((item) => this.mapper.toDto(item)),
       nextCursor,
     };
+  }
+
+  /**
+   * GET /conversations: the caller's open leads that have a WhatsApp chat, each with its last message,
+   * newest first. One query, however many leads there are.
+   */
+  async listConversations(
+    user: Pick<User, 'id' | 'brokerageId'>,
+    search?: string,
+  ): Promise<ConversationDto[]> {
+    return this.prisma.tenantTransaction(async (tx) => {
+      const leads = await tx.lead.findMany({
+        where: {
+          assignedToId: user.id,
+          status: { in: [...ACTIVE_LEAD_STATUSES] },
+          ...buildLeadSearchFilter(search, this.crypto, true),
+        },
+        select: { id: true },
+      });
+      const latest = await tx.$queryRaw<{ id: string }[]>`
+        SELECT last.id FROM unnest(${leads.map(({ id }) => id)}::text[]) AS lead(id)
+        CROSS JOIN LATERAL (
+          SELECT a.id, a."occurredAt" FROM activities a
+          WHERE a."brokerageId" = ${user.brokerageId} AND a."leadId" = lead.id AND a.type = 'WHATSAPP'
+          ORDER BY a."occurredAt" DESC, a.id DESC LIMIT 1
+        ) last
+        ORDER BY last."occurredAt" DESC LIMIT ${MAX_CONVERSATIONS}`;
+      const activities = await tx.activity.findMany({
+        where: { id: { in: latest.map(({ id }) => id) } },
+        orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+        include: ACTIVITY_INCLUDE,
+      });
+      return activities.map((activity) => ({
+        leadId: activity.leadId,
+        last: this.mapper.toDto(activity),
+      }));
+    });
   }
 }

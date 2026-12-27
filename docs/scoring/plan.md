@@ -40,9 +40,10 @@ Decisions and their reasons are in [`docs/adr`](../adr/README.md).
 
 **Not in this plan**
 
-- The WhatsApp webhook and sending messages. Brokers keep logging client messages by hand.
+- Sending WhatsApp messages. Receiving them was added later: they are read and scored on arrival, with no press
+  ([ADR 13](../adr/0013-live-whatsapp-with-baileys.md)). This plan covers the press.
 - Changing one lead's final score by hand. *Confirmed*
-- Voice notes (M3), unit matching changes (M4), the coach chatbot and performance reports.
+- Transcribing voice notes (M3), unit matching changes (M4), the coach chatbot and performance reports.
 - A learned scoring model (M2 V2). Each run saves the data it will need.
 - A suggested next action. The web app has a place for it, but no rule for it is agreed.
 - Training or serving MARBERTv2.
@@ -226,7 +227,7 @@ M1 has two settings, one per job:
 
 | Guide step | In this design |
 |---|---|
-| 1-2. Webhook, fast reply | Later step. The press answers at once in the same way |
+| 1-2. Webhook, fast reply | WhatsApp messages come through a live connection ([ADR 13](../adr/0013-live-whatsapp-with-baileys.md)). The press answers at once in the same way |
 | 3. Durable queue in PostgreSQL | The analysis rows: one per message, saved with the message, retried, and never written twice |
 | 3. Order within a conversation | Not needed for reading, because context is the earlier messages themselves. Scoring uses message times |
 | 4. Context and cleaning | Up to 8 earlier messages, one versioned cleaner. Arabizi is flagged, never converted |

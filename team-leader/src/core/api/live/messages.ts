@@ -1,7 +1,6 @@
 import { ms } from '../../logic/dates';
 import type { ConversationSummary, Lead, Message, Template } from '../../types';
-import type { AiSuggestionField, AiSuggestionItem, OutgoingMessage } from '../messages';
-import { leads } from './leads';
+import { toSummary, type AiSuggestionField, type AiSuggestionItem, type OutgoingMessage } from '../messages';
 import { mapLead, mapMessage, type BackendActivityDto, type BackendAiSuggestionDto, type BackendLeadDto } from './mappers';
 import { liveHttp } from './session';
 
@@ -19,41 +18,28 @@ function matchAnalysis(activity: BackendActivityDto, analyses: BackendAiSuggesti
   return analyses.find((a) => !a.activityId && a.messageExcerpt && activity.content?.startsWith(a.messageExcerpt)) ?? null;
 }
 
-const CONVERSATIONS = 30;
-
-/** The last message of each lead that has a chat, newest first. */
-async function summarize(leadIds: string[]): Promise<ConversationSummary[]> {
-  const results = await Promise.all(
-    leadIds.map(async (leadId): Promise<ConversationSummary | null> => {
-      const tl = await liveHttp.get<TimelineResponseDto>(`/leads/${leadId}/timeline`, { type: 'WHATSAPP', limit: 1 }).catch(() => ({ items: [], nextCursor: null }));
-      const latest = tl.items[0];
-      if (!latest) return null;
-      return {
-        leadId,
-        last: mapMessage(latest, leadId),
-        unread: 0,
-        transcribing: false,
-      };
-    }),
-  );
-  return results.filter((r): r is ConversationSummary => r !== null).sort((a, b) => ms(b.last.sentAt) - ms(a.last.sentAt));
+/** The last message of each open lead that has a chat, newest first. */
+async function conversations(search?: string): Promise<ConversationSummary[]> {
+  const rows = await liveHttp.get<{ leadId: string; last: BackendActivityDto }[]>('/conversations', { search });
+  return rows.map(({ leadId, last }) => toSummary(mapMessage(last, leadId)));
 }
 
 export const messages = {
-  inbox: async (): Promise<ConversationSummary[]> => summarize((await leads.list()).slice(0, CONVERSATIONS).map(({ id }) => id)),
+  inbox: (): Promise<ConversationSummary[]> => conversations(),
 
   /** The conversations of clients whose name, phone or messages match, older messages included. */
-  search: async (text: string): Promise<ConversationSummary[]> => {
-    const found = await liveHttp.get<{ items: BackendLeadDto[] }>('/leads/my', { search: text.trim(), searchMessages: true, limit: CONVERSATIONS });
-    return summarize(found.items.map(({ id }) => id));
-  },
+  search: (text: string): Promise<ConversationSummary[]> => conversations(text.trim()),
+
+  /** The sound of a voice note. */
+  voice: async (leadId: string, messageId: string): Promise<Blob> => (await liveHttp.open('GET', `/leads/${leadId}/voice-notes/${messageId}`)).blob(),
 
   list: async (leadId: string): Promise<Message[]> => {
     const [timeline, analyses] = await Promise.all([
       liveHttp.get<TimelineResponseDto>(`/leads/${leadId}/timeline`, { type: 'WHATSAPP', limit: 50 }),
       liveHttp.get<BackendAiSuggestionDto[]>(`/leads/${leadId}/ai-suggestions?includeResolved=true`).catch(() => [] as BackendAiSuggestionDto[]),
     ]);
-    return timeline.items.map((a) => mapMessage(a, leadId, matchAnalysis(a, analyses))).sort(byTimeAsc);
+    // Newest first from the server. WhatsApp times have no milliseconds, so the order inside a second counts
+    return timeline.items.map((a) => mapMessage(a, leadId, matchAnalysis(a, analyses))).reverse().sort(byTimeAsc);
   },
 
   markRead: async (): Promise<void> => Promise.resolve(),

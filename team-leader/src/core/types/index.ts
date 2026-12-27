@@ -409,7 +409,16 @@ export interface Message {
   read: boolean;
   intents?: AIResult<Intent[]>;
   transcript?: AIResult<string>;
-  voice?: { durationSec: number; waveform: number[]; noisy?: boolean };
+  voice?: {
+    durationSec: number;
+    /** Empty when unknown. */
+    waveform: number[];
+    noisy?: boolean;
+    /** Live mode. `saving`: still on its way from WhatsApp. */
+    audio?: 'saving' | 'saved' | 'failed';
+    /** No transcription module has read it yet. */
+    notTranscribed?: boolean;
+  };
   property?: { unitId: string };
   template?: { templateId: string };
   /** "Added to his profile" line. */
@@ -696,10 +705,35 @@ export interface UserSettings {
   notifications: { hotLead: boolean; newLead: boolean; visitReminders: boolean; quietHours: boolean };
 }
 
+export type WhatsAppState = 'not_set_up' | 'off' | 'connecting' | 'scan_qr' | 'connected' | 'reconnecting';
+export type WhatsAppOffReason = 'qr_expired' | 'logged_out' | 'refused_by_whatsapp' | 'used_elsewhere' | 'outdated' | 'failed';
+
 export interface WhatsAppStatus {
-  connected: boolean;
+  state: WhatsAppState;
   phone: string;
+  /** The code to draw, while `scan_qr`. */
+  qr?: string;
+  /** Why it is off, when nobody turned it off. */
+  reason?: WhatsAppOffReason;
   templates: Template[];
+}
+
+/** Somebody whose number WhatsApp hides, so the broker says who it is. */
+export interface WhatsAppSender {
+  id: string;
+  name: string | null;
+  lastMessageAt: string;
+}
+
+export interface LiveListeners {
+  /** A new message, or a voice note that changed. */
+  onMessage: (message: Message) => void;
+  /** The AI read a message of this lead, or the lead has a new score. */
+  onLead: (leadId: string) => void;
+  onWhatsApp: (status: WhatsAppStatus) => void;
+  onSenders: () => void;
+  /** Connected, or connected again: what happened before this was not heard. */
+  onOpen: () => void;
 }
 
 export type Role = 'broker' | 'team_leader';

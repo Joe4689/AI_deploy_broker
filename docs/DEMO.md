@@ -11,7 +11,7 @@ Browser (React app, team-leader/)  ──/api──▶  NestJS API (backend/)  �
 
 ## One-time setup
 
-You need Node 22+ and [uv](https://docs.astral.sh/uv/) (for the Python service).
+You need Node 22.13 or newer and [uv](https://docs.astral.sh/uv/) (for the Python service).
 
 ```bash
 cd backend && npm ci
@@ -105,12 +105,37 @@ Open http://localhost:5173 and sign in with a seeded user and the printed passwo
 11. **Tenant isolation.** Sign in as `broker1.alex@brokeriq.com` (another brokerage): none of the
    Cairo data is visible. Postgres row-level security enforces this, not only the UI.
 
+## WhatsApp
+
+You need a **spare** WhatsApp number for the broker and a second phone to play the client. Use invented chats only: the
+text goes to OpenRouter when Jev and GPT are on. Baileys is not an official WhatsApp connection, and WhatsApp can ban the
+number ([decision 13](adr/0013-live-whatsapp-with-baileys.md)).
+
+1. Sign in as `broker1.cairo@brokeriq.com`. Press **New lead** and give the lead the client phone's number.
+2. **Settings** → **Connect WhatsApp**. On the spare phone, open WhatsApp → **Linked devices** → **Link a device**, and
+   scan the code. The page changes to **Connected** by itself.
+3. Open the new lead's chat and send a message from the client phone. It appears by itself, then its intents and the
+   score follow. There is nothing to press.
+4. Reply from WhatsApp on the spare phone: the reply appears too. A reply typed on the site is only saved, not sent.
+5. Send a voice note. It can be played, and says **Not transcribed yet** until the transcription module is connected.
+6. If a message does not appear, look in **Settings** under **Who is this?**. WhatsApp hides some numbers, so pick the
+   lead there once.
+
+- **Speed:** the terminal of the backend shows a line for each message. `whatsappMs` is the time from the client's
+  phone to our server (up to 1 second too high), and `serverMs` is our part.
+- **A restart** keeps the WhatsApp login (`backend/.whatsapp`, which git ignores), so no new scan is needed. The demo
+  database starts fresh, so add the lead again.
+- **Afterwards** press **Disconnect** in Settings. It removes the login here and on the phone.
+- **Without phones,** `WHATSAPP_PROVIDER=simulated npm run demo` does the same with made-up messages: in Swagger, use
+  `POST /whatsapp/simulated/scan` and `POST /whatsapp/simulated/messages`.
+
 ## What is not connected yet (shown honestly in the UI)
 
-- Scoring at a fixed interval. A run starts only when someone presses the button. The timer is the last step of the
+- Scoring at a fixed interval. WhatsApp messages are scored on arrival, and everything else when someone presses the button. The timer is the last step of the
   [plan](scoring/plan.md).
 - Copilot answers and drafted replies — "Copilot is not connected yet".
-- Sending real WhatsApp messages (Twilio) — messages are logged on the lead, not sent.
+- Sending WhatsApp messages from the site. A reply typed there is saved on the lead, not sent.
+- Turning voice notes into text, reading photos, and importing chats from before the connection.
 
 `VITE_API_MODE=mock npm run dev` in `team-leader/` still runs the original design demo on mock data.
 
