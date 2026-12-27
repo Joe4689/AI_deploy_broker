@@ -8,18 +8,46 @@ from typing import Any
 from .providers import IntentProvider, InvalidOutput, SlotProvider
 from .schemas import INTENTS, REJECTIONS, AnalysisResult, AnalyzeRequest, Slot
 from .text import NORMALIZER_VERSION, normalize_text, redact
+from .vocabulary import LOCATION_OF_PROJECT
 
 # Two hosted models are asked at the same time, so a message takes as long as the slower one
 _pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="m1-provider")
 
 
 def _bounds(value: Any) -> tuple[float, float] | None:
-    """Lowest and highest value of a number or a range."""
+    """Lowest and highest value of a number or a range. "4+" has only a lowest one."""
     if isinstance(value, dict):
-        return value["min"], value["max"]
+        return value["min"], value["min"] if value["max"] is None else value["max"]
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return value, value
     return None
+
+
+def tidy(slots: list[Slot]) -> list[Slot]:
+    """Each value once, a number inside its range dropped, and the place of a known compound added."""
+    kept: list[Slot] = []
+    for slot in slots:
+        same = [other for other in slots if other.name == slot.name and other.kind == slot.kind]
+        if any(other.clean == slot.clean for other in kept if other.name == slot.name and other.kind == slot.kind):
+            continue
+        # "300 متر، من 300 ل 400" is one range
+        if not isinstance(slot.clean, dict) and (number := _bounds(slot.clean)) and any(
+            isinstance(other.clean, dict) and other.clean["min"] <= number[0] <= (other.clean["max"] or number[0])
+            for other in same
+        ):
+            continue
+        kept.append(slot)
+    if not any(slot.name == "location" for slot in kept):
+        places = {}
+        for project in kept:
+            place = LOCATION_OF_PROJECT.get(project.clean) if project.name == "project" else None
+            if place and place not in places:
+                places[place] = Slot(
+                    name="location", raw=project.raw, clean=place, extraction_kind="inferred",
+                    reason="location_of_project", confidence=0.70, source="rule",
+                )
+        kept += places.values()
+    return kept
 
 
 def decide(
@@ -74,7 +102,7 @@ def analyze_message(request: AnalyzeRequest, intent_provider: IntentProvider, sl
         except InvalidOutput:
             reason = "invalid_output"
         else:
-            slots = found.slots
+            slots = tidy(found.slots)
             scores = {name: round(float(value), 4) for name, value in reading.scores.items()}
             intents, reason, notes = decide(
                 reading.scores, intent_provider.thresholds, slots, intent_provider.max_intents

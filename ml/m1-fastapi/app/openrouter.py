@@ -32,7 +32,7 @@ class OpenRouter:
     def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         """Logs the model, time, cost and status. Never the text, the answer or the provider's error message."""
         started = time.perf_counter()
-        outcome, cost = "error", None
+        outcome, cost, tokens = "error", None, None
         try:
             response = self._client.post(path, json={**body, "provider": {**PRIVACY, **body.get("provider", {})}})
             outcome = str(response.status_code)
@@ -43,7 +43,7 @@ class OpenRouter:
             _raise_for_status(response.status_code, data)
             if not isinstance(data, dict):
                 raise InvalidOutput("not a JSON object")
-            cost = _reported_cost(data)
+            cost, tokens = _reported_cost(data), _reported_tokens(data)
             # OpenRouter can report a failure inside a 200 answer
             if isinstance(data.get("error"), dict):
                 code = data["error"].get("code")
@@ -59,7 +59,7 @@ class OpenRouter:
         finally:
             # A call with no answer in time may still be charged, and nobody says how much
             if cost is not None or outcome in ("200", "timeout"):
-                costs.record(str(body.get("model")), cost)
+                costs.record(str(body.get("model")), cost, tokens)
             logger.info(
                 "openrouter model=%s outcome=%s ms=%d cost=%s",
                 body.get("model"), outcome, (time.perf_counter() - started) * 1000, cost,
@@ -70,6 +70,19 @@ def _reported_cost(data: dict[str, Any]) -> float | None:
     usage = data.get("usage")
     cost = usage.get("cost") if isinstance(usage, dict) else None
     return cost if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost >= 0 else None
+
+
+def _reported_tokens(data: dict[str, Any]) -> dict[str, int]:
+    """Jev and GPT name their counts differently. A count that is not reported is left out."""
+    usage = data.get("usage")
+    usage = usage if isinstance(usage, dict) else {}
+    details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details")
+    counts = {
+        "tokens_in": usage.get("prompt_tokens", usage.get("input_tokens")),
+        "tokens_cached": details.get("cached_tokens") if isinstance(details, dict) else None,
+        "tokens_out": usage.get("completion_tokens", usage.get("output_tokens")),
+    }
+    return {name: count for name, count in counts.items() if type(count) is int and count >= 0}
 
 
 def _raise_for_status(status: int, data: Any) -> None:

@@ -53,13 +53,19 @@ def f1(right: int, extra: int, missed: int) -> float:
 
 
 def value_text(slot) -> str:
-    value = f"{slot.clean['min']}-{slot.clean['max']}" if isinstance(slot.clean, dict) else str(slot.clean)
+    value = str(slot.clean)
+    if isinstance(slot.clean, dict):
+        low, high = slot.clean["min"], slot.clean["max"]
+        value = f"{low}+" if high is None else f"{low}-{high}"
+    if slot.kind:
+        return f"{slot.kind}:{value}"
     return f"{value} {slot.period}" if slot.period else value
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, help="also write the report to this file")
+    parser.add_argument("--from-row", type=int, default=0, help="skip the messages before this one, to try only new ones")
     parser.add_argument("--every", type=int, default=1, help="use only every Nth message, for a cheap first look")
     parser.add_argument("--max-cost", type=float, default=0.05, help="stop at about this many dollars")
     options = parser.parse_args()
@@ -71,7 +77,7 @@ def main() -> None:
     logger.propagate = False
 
     intent_provider, slot_provider = load_providers()
-    rows = [json.loads(line) for line in MESSAGES.read_text(encoding="utf-8").splitlines()][:: options.every]
+    rows = [json.loads(line) for line in MESSAGES.read_text(encoding="utf-8").splitlines()][options.from_row :: options.every]
 
     def read(row):
         if calls.cost >= options.max_cost:
@@ -114,8 +120,8 @@ def main() -> None:
         slots_before = slot_tally["missed"] + slot_tally["extra"]
         for name, value in expected:
             names = slot_names.setdefault(name, Counter())
-            # "*" accepts any value: only the slot itself is checked
-            hit = any(n == name for n, _ in found) if value == "*" else (name, value.rstrip("%")) in found
+            # "*" accepts any value, and "features:*" any refused feature
+            hit = any(n == name and v.startswith(value[:-1]) for n, v in found) if value.endswith("*") else (name, value.rstrip("%")) in found
             names["right" if hit else "missed"] += 1
             slot_tally["right" if hit else "missed"] += 1
         wanted_names = {name for name, _ in expected}

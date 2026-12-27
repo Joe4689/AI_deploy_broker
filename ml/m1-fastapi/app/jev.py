@@ -7,13 +7,15 @@ from .schemas import INTENTS
 
 MODEL = "typesafe/jev-1.16"
 # Raise this when a question changes: stored readings keep the version that made them
-QUESTIONS_VERSION = "q2"
-THRESHOLD = 0.70
+QUESTIONS_VERSION = "q3"
+# 0.60 finds more real answers than 0.70 for the same F1 (eval/results.md)
+THRESHOLD = 0.60
 
 # What counts as yes, and what is often confused with it. From the project's labelling guide.
 _QUESTIONS: dict[str, tuple[str, str]] = {
     "property_search": (
-        "states what property they are looking for, such as its type, area, size or budget. Example: عايز شقة 3 غرف في التجمع",
+        "states what property they are looking for, such as its type, area, size, budget or a limit on any of them. "
+        "Example: عايز شقة 3 غرف في التجمع",
         "only asks about a unit already being discussed, or wants to sell a property",
     ),
     "price_inquiry": (
@@ -41,13 +43,13 @@ _QUESTIONS: dict[str, tuple[str, str]] = {
         "asks for the price for the first time, or says it is too expensive with no offer",
     ),
     "developer_or_roi_inquiry": (
-        "asks about the developer's reputation, construction progress, management or investment return. "
-        "Example: المطور ده بيسلم في ميعاده؟",
+        "asks about the developer's reputation, construction progress, management or investment return, "
+        "such as whether the rent covers the installment. Example: المطور ده بيسلم في ميعاده؟",
         "asks about the unit itself",
     ),
     "viewing_request": (
         "wants to visit or see a unit, site or compound in person, or gives a new time for a visit. Example: ممكن أعاين؟",
-        "asks for photos, or cancels a visit with no new time",
+        "asks for photos, cancels a visit with no new time, or will only come months from now",
     ),
     "call_or_meeting_request": (
         "wants a phone call, video call or office meeting, or gives a new time for one. Example: كلمني الساعة 5",
@@ -69,7 +71,8 @@ _QUESTIONS: dict[str, tuple[str, str]] = {
     "product_or_location_mismatch": (
         "dislikes or rejects something about the offer other than its price, such as the area, size, design or compound. "
         "Example: المنطقة مش مناسبة",
-        "rejects only the price, or is not looking for any property",
+        "rejects only the price, only sets a limit such as a highest budget or a smallest size, or is not looking "
+        "for any property",
     ),
     "decision_maker_blocker": (
         "says they must ask or agree with another person first. Example: هشوف مع مراتي",
@@ -80,20 +83,27 @@ _QUESTIONS: dict[str, tuple[str, str]] = {
         "moves it to another time, or stops looking for a property",
     ),
     "timeline_postponement": (
-        "delays buying to a later time, such as after a holiday or next year. Example: بعد العيد إن شاء الله",
+        "delays buying to a later time, such as after a holiday, next year or once they sell their own home. "
+        "Example: بعد العيد إن شاء الله",
         "moves only a visit or a call, or delays without any time",
     ),
     "passive_brush_off": (
         "politely avoids an answer or delays vaguely, with no person and no time. Example: هفكر وأرد عليك",
-        "names a person to ask or a time to return, or clearly says no",
+        "names a person to ask or a time to return, compares projects or units, or clearly says no",
     ),
     "not_interested": (
         "ends the search: is no longer interested, or already bought elsewhere. Example: خلاص اشتريت",
         "rejects one unit or one meeting but is still looking",
     ),
-    "opt_out_or_complaint": (
-        "asks the broker to stop messaging or calling, or is angry with the broker. Example: متبعتليش تاني",
-        "is only not interested, and politely says so",
+    "opt_out": (
+        "asks the broker to stop messaging or calling them, or to delete their number. Example: متبعتليش تاني",
+        "is only not interested, or is angry but does not ask for the contact to stop",
+    ),
+    "broker_complaint": (
+        "complains about the broker or the company, such as bad manners, false information or being ignored for days. "
+        "Example: أسلوبك مش كويس وضيعت وقتي",
+        "only asks the broker to stop writing or calling, says that they never asked about property or that the number is "
+        "wrong, asks again for something they are waiting for, or complains about a price, a unit or a developer",
     ),
     "wrong_number_or_invalid": (
         "says this is the wrong person or number, or that they never asked about property. Example: الرقم غلط",
@@ -101,7 +111,7 @@ _QUESTIONS: dict[str, tuple[str, str]] = {
     ),
     "sell_or_trade_in": (
         "wants to sell, rent out or market a property they own. Example: عندي شقة عايز أبيعها",
-        "wants to buy a property",
+        "wants to buy a property, or only says that their own home must be sold before they can buy",
     ),
     "other": (
         "is only a greeting, thanks, an emoji, a bare ok, or a subject unrelated to property. Example: تمام شكرا",
@@ -111,13 +121,16 @@ _QUESTIONS: dict[str, tuple[str, str]] = {
 # listing_forward is not asked: a copied advert says nothing about what the client wants
 assert set(_QUESTIONS) == set(INTENTS) - {"listing_forward"}
 
+# What each intent means in a few words, also used to match an agent's own tags (tags.py)
+MEANINGS = {intent: yes.split(" Example: ")[0].rstrip(".") for intent, (yes, _) in _QUESTIONS.items()}
+
 QUESTIONS = {
     intent: {
         "type": "noul",
         "instructions": (
             "In current_message, a client writes to a real-estate broker in Egypt, in Egyptian Arabic, English or both. "
             "Use previous_messages only to understand it. Judge the meaning, not single words. "
-            f"Is it true that in current_message the client {yes.split(' Example: ')[0].rstrip('.')}?"
+            f"Is it true that in current_message the client {MEANINGS[intent]}?"
         ),
         "criteria": {"true": f"The client {yes}", "false": f"The client {no}, or does something else"},
     }

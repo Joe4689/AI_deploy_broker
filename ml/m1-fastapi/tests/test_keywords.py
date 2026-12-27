@@ -1,7 +1,9 @@
 import pytest
 
+from app.analysis import tidy
 from app.keywords import KeywordIntentProvider, RuleSlotProvider
-from app.schemas import INTENTS, SLOTS
+from app.polarity import polarity
+from app.schemas import INTENTS, SLOTS, Slot
 from app.text import normalize_text
 from app.vocabulary import written_period
 
@@ -31,7 +33,7 @@ def slots(text):
     ("غالي أوي", "price_objection"), ("المنطقة مش مناسبة", "product_or_location_mismatch"),
     ("هشوف مع مراتي", "decision_maker_blocker"), ("مش هقدر آجي المعاينة", "meeting_cancellation"),
     ("بعد العيد إن شاء الله", "timeline_postponement"), ("هفكر وأرد عليك", "passive_brush_off"),
-    ("خلاص اشتريت", "not_interested"), ("متبعتليش تاني", "opt_out_or_complaint"),
+    ("خلاص اشتريت", "not_interested"), ("متبعتليش تاني", "opt_out"), ("محدش رد عليا", "broker_complaint"),
     ("الرقم غلط", "wrong_number_or_invalid"), ("عندي شقة عايز أبيعها", "sell_or_trade_in"),
     ("<LINK>", "listing_forward"), ("تمام شكرا", "other"),
 ])
@@ -44,7 +46,7 @@ def test_keywords_do_not_match_inside_other_words_or_after_not():
     assert "price_objection" not in intents("مش غالي")
     assert "availability" not in intents("not available")
     # "Do not call me" contains "call me" in Arabic
-    assert intents("متكلمنيش تاني") == {"opt_out_or_complaint"}
+    assert intents("متكلمنيش تاني") == {"opt_out"}
     assert "viewing_request" not in intents("مش هقدر اجي المعاينة")
 
 
@@ -58,15 +60,38 @@ def test_keywords_do_not_match_inside_other_words_or_after_not():
     ("قسط 20 ألف في الشهر", {"monthly_installment": 20_000}),
     ("ميزانيتي من 3 لـ 5 مليون", {"total_price": {"min": 3_000_000, "max": 5_000_000}}),
     ("شقة 150 متر ب 4 مليون", {"property_type": "apartment", "area_m2": 150, "total_price": 4_000_000}),
-    ("المتر ب 40 ألف جنيه للمتر", {"currency": "EGP"}),
+    ("المتر ب 40 ألف جنيه للمتر", {"currency": "EGP", "price_per_m2": 40_000}),
     ("budget 200k usd", {"total_price": 200_000, "currency": "USD"}),
     ("في hyde park بكرة الساعة 5", {"project": "Hyde Park", "meeting_datetime": "بكرة الساعة 5"}),
-    ("استلام 2028 بسعر كام", {}),
+    ("استلام 2028 بسعر كام", {"delivery_date": "2028"}),
     ("دورين و 3 حمامات", {"levels": 2, "bathrooms": 3}),
     ("حمام سباحة", {"features": "pool"}),
     ("في الدور التاني على 8 سنين", {"floor": 2, "plan_years": 8}),
     ("بعد سنتين", {}),
     ("شقة للاستثمار", {"property_type": "apartment", "purpose": "invest"}),
+    # Numbers said short, only next to a word about money
+    ("ميزانيتي 9", {"total_price": 9_000_000}),
+    ("budget 12, 14", {"total_price": {"min": 12_000_000, "max": 14_000_000}}),
+    ("السعر 6 ونص", {"total_price": 6_500_000}),
+    ("مقدم 4 800", {"down_payment": 4_800_000}),
+    ("350 بس مقدم وقسط 45", {"down_payment": 350_000, "monthly_installment": 45_000}),
+    ("villa 9 million down payment 2 million",
+     {"property_type": "villa", "total_price": 9_000_000, "down_payment": 2_000_000}),
+    ("السعر كام؟ عايز 3 غرف", {"bedrooms": 3}),
+    ("السعر كام والدور 3", {}),
+    ("قسط على 10 سنين", {"plan_years": 10}),
+    ("أنا عندي 40 سنة", {}),
+    ("سعر المتر 38 ألف", {"price_per_m2": 38_000}),
+    ("4+ bedrooms", {"bedrooms": {"min": 4, "max": None}}),
+    ("5 غرف أو أكتر", {"bedrooms": {"min": 5, "max": None}}),
+    ("محل 90 متر وجنينة 20 متر", {"area_m2": 90, "outdoor_area_m2": 20, "features": "garden"}),
+    ("فيلا دور واحد", {"property_type": "standalone_villa", "levels": 1}),
+    ("خايف من الاستثمار", {}),
+    ("في زايد الجديدة", {"location": "loc_new_zayed"}),
+    ("رأس الحكمه", {"location": "loc_ras_el_hekma"}),
+    ("استلام أكتوبر", {}),
+    ("استلام 2028 وتوتال 7", {"delivery_date": "2028", "total_price": 7_000_000}),
+    ("معايا 600 ألف مقدم والباقي 90 ألف ربع سنوي", {"down_payment": 600_000, "monthly_installment": 90_000}),
 ])
 def test_slots(text, expected):
     assert slots(text) == expected
@@ -98,3 +123,44 @@ def test_every_feature_and_floor_of_a_message_is_kept():
     assert [(slot.name, slot.clean) for slot in found] == [
         ("features", "garden"), ("features", "pool"), ("features", "roof"), ("floor", "ground"), ("floor", "last"),
     ]
+
+
+def test_a_refused_value_is_kept_as_excluded():
+    text = normalize_text("مش عايز جنينة ولا أكتوبر، عايز زايد")[0]
+    found = RuleSlotProvider().extract([], text, None).slots
+    assert [(slot.name, slot.kind, slot.clean) for slot in found] == [
+        ("excluded", "location", "loc_october"), ("location", None, "loc_sheikh_zayed"),
+        ("excluded", "features", "garden"),
+    ]
+
+
+@pytest.mark.parametrize("text, words, expected", [
+    ("مش عايز شقة", "شقة", "refused"), ("مش عايز شقة، عايز فيلا", "فيلا", None), ("بلاش الدور الأول", "الدور", "refused"),
+    ("الدور الأرضي ما ينفعنيش", "الدور الأرضي", "refused"), ("زايد مش مناسبة", "زايد", "refused"),
+    ("خايف من الاستثمار", "الاستثمار", "doubted"), ("مش عايز غير التجمع", "التجمع", None),
+    ("مش عايز أقل من دوبلكس", "دوبلكس", None), ("not October", "October", "refused"),
+    ("I don't want a studio", "studio", "refused"), ("عايز شقة مش غالية", "شقة", None),
+    ("ده مش في أكتوبر", "أكتوبر", "doubted"), ("الوحدة مش واجهة؟", "واجهة", "doubted"), ("الشقة دي لأ", "الشقة", "refused"),
+])
+def test_polarity(text, words, expected):
+    start = text.index(words)
+    assert polarity(text, start, start + len(words)) == expected
+
+
+def test_the_same_detail_counts_once_and_a_compound_gives_its_place():
+    found = tidy([
+        Slot(name="features", raw="جنينة", clean="garden", confidence=0.9),
+        Slot(name="features", raw="garden", clean="garden", confidence=0.9),
+        Slot(name="area_m2", raw="300", clean=300, confidence=0.9),
+        Slot(name="area_m2", raw="300 ل 400", clean={"min": 300, "max": 400}, confidence=0.9),
+        Slot(name="project", raw="mivida", clean="Mivida", confidence=0.9),
+        Slot(name="project", raw="sodic", clean="SODIC", confidence=0.9),
+    ])
+    assert [(slot.name, slot.clean) for slot in found] == [
+        ("features", "garden"), ("area_m2", {"min": 300, "max": 400}), ("project", "Mivida"), ("project", "SODIC"),
+        ("location", "loc_new_cairo"),
+    ]
+    assert (found[-1].extraction_kind, found[-1].reason) == ("inferred", "location_of_project")
+    # The client's own words about the place win
+    stated = tidy([found[2], Slot(name="location", raw="زايد", clean="loc_sheikh_zayed", confidence=0.9)])
+    assert [slot.clean for slot in stated] == ["Mivida", "loc_sheikh_zayed"]

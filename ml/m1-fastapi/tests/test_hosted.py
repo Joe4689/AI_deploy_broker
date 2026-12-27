@@ -5,7 +5,7 @@ import logging
 import httpx
 import pytest
 
-from app.gpt import CONFIRMED, UNCONFIRMED, GptSlotProvider
+from app.gpt import CONFIRMED, DOUBTFUL, UNCONFIRMED, GptSlotProvider
 from app.jev import QUESTIONS, JevIntentProvider
 from app.openrouter import OpenRouter
 from app.providers import InvalidOutput, ProviderTimeout, ProviderUnavailable
@@ -36,10 +36,11 @@ def gpt_content(text):
     return {"choices": [{"finish_reason": "stop", "message": {"content": text}}]}
 
 
-def gpt_answer(*slots, ambiguous=(), finish="stop", **fields):
+def gpt_answer(*slots, ambiguous=(), implied=(), finish="stop", **fields):
     content = json.dumps({
         **{name: [{"span": span, "value": value, **fields} for slot, span, value in slots if slot == name]
            for name in SLOTS},
+        "implied": [{"span": span, "meaning": meaning} for span, meaning in implied],
         "ambiguous": list(ambiguous),
     })
     return {"choices": [{"finish_reason": finish, "message": {"content": content}}]}
@@ -68,7 +69,7 @@ def test_jev_request():
     assert body["model"] == "typesafe/jev-1.16"
     assert body["state"] == {"previous_messages": CONTEXT, "current_message": "بكام؟"}
     assert body["provider"] == {"data_collection": "deny", "zdr": True}
-    assert len(body["questions"]) == 23
+    assert len(body["questions"]) == 24
     # Questions are constants: client text only travels as data
     assert "عندي فيلا" not in json.dumps(body["questions"], ensure_ascii=False)
 
@@ -144,8 +145,8 @@ def test_unusable_jev_answers(body):
     {}, {"choices": []}, {"choices": [None]}, gpt_answer(finish="length"), gpt_answer(finish="content_filter"),
     gpt_content(None), gpt_content("Sure! Here are the slots"), gpt_content("[]"),
     gpt_content('{"location": []}'),
-    gpt_content(json.dumps({**dict.fromkeys(SLOTS, []), "location": "none"})),
-    gpt_content(json.dumps({**dict.fromkeys(SLOTS, []), "location": [{"span": "a"}]})),
+    gpt_content(json.dumps({**dict.fromkeys([*SLOTS, "implied"], []), "location": "none"})),
+    gpt_content(json.dumps({**dict.fromkeys([*SLOTS, "implied"], []), "location": [{"span": "a"}]})),
     gpt_answer(*[("location", "a", "a")] * 31),
 ])
 def test_unusable_gpt_answers(body):
@@ -222,7 +223,15 @@ def test_gpt_values(text, slot, clean, unit, confidence):
 @pytest.mark.parametrize("text, slot, warning", [
     ("بكام؟", ("total_price", "5 مليون", "5000000"), "span_not_in_message"),
     ("بكام؟", ("location", "", "Cairo"), "span_not_in_message"),
-    ("عايز قصر", ("property_type", "قصر", "palace"), "value_not_allowed"),
+    ("عندكم وحدة؟", ("property_type", "وحدة", "apartment"), "not_a_slot"),
+    ("هاجيلك المكتب بكرة", ("property_type", "المكتب", "office"), "not_a_slot"),
+    ("شفتها على ناوي", ("project", "ناوي", "Nawy"), "not_a_slot"),
+    ("saw it on OLX", ("project", "OLX", "OLX"), "not_a_slot"),
+    ("في المنطقة دي", ("location", "المنطقة دي", "this area"), "not_a_slot"),
+    ("خايف من الاستثمار", ("purpose", "الاستثمار", "invest"), "doubted_value"),
+    ("مش عايز أدفع كاش", ("payment_type", "كاش", "cash"), "refused_value"),
+    ("الاستلام؟", ("delivery_date", "الاستلام", "immediate"), "value_not_allowed"),
+    ("استلام امتى", ("delivery_date", "استلام امتى", "near"), "value_not_allowed"),
     ("فيها مطبخ", ("features", "مطبخ", "kitchen"), "value_not_allowed"),
     ("الدور العالي", ("floor", "الدور العالي", "high"), "value_not_allowed"),
     ("سعر 10%", ("total_price", "10%", "10%"), "value_not_allowed"),
@@ -259,3 +268,83 @@ def test_only_an_installment_has_a_period():
     assert result.slots[0].period is None
     lists = json.loads(client.requests[0].content)["response_format"]["json_schema"]["schema"]["properties"]
     assert [name for name in SLOTS if "period" in lists[name]["items"]["required"]] == ["monthly_installment"]
+
+
+@pytest.mark.parametrize("text, slot, clean, kind, reason, confidence", [
+    # The client leaves out "million" or "thousand": the rule fills it in and the broker confirms it
+    ("budget around 9", ("total_price", "9", "9"), 9_000_000, "inferred", "shorthand", UNCONFIRMED),
+    ("في حدود 6 ونص", ("total_price", "6 ونص", "6500000"), 6_500_000, "inferred", "shorthand", UNCONFIRMED),
+    ("budget 12, 14", ("total_price", "budget 12, 14", "12-14"),
+     {"min": 12_000_000, "max": 14_000_000}, "inferred", "shorthand", UNCONFIRMED),
+    ("المقدم 4 800", ("down_payment", "4 800", "4800"), 4_800_000, "inferred", "shorthand", UNCONFIRMED),
+    ("مطلوب 5 مليون و 300", ("total_price", "5 مليون و 300", "5300000"),
+     5_300_000, "inferred", "shorthand", UNCONFIRMED),
+    ("مقدم 2", ("down_payment", "2", "2"), 2_000_000, "inferred", "shorthand", UNCONFIRMED),
+    ("350 بس مقدم", ("down_payment", "350", "350"), 350_000, "inferred", "shorthand", UNCONFIRMED),
+    ("قسط 45 كل 3 شهور", ("monthly_installment", "45 كل 3 شهور", "45"),
+     45_000, "inferred", "shorthand", UNCONFIRMED),
+    # The unit is there, so nothing is added, and an amount that small is not trusted
+    ("السعر 5 الاف", ("total_price", "5 الاف", "5000"), 5_000, "explicit", None, DOUBTFUL),
+    ("ميزانيتي 5 مليون", ("total_price", "5", "5000000"), 5_000_000, "explicit", None, UNCONFIRMED),
+    ("القسط 3", ("monthly_installment", "3", "3"), 3, "explicit", None, DOUBTFUL),
+    ("budget 7 usd", ("total_price", "7", "7"), 7, "explicit", None, CONFIRMED),
+    # Time
+    ("استلام فوري", ("delivery_date", "استلام فوري", "immediate"), "immediate", "explicit", None, CONFIRMED),
+    ("استلام 2028", ("delivery_date", "استلام 2028", "2028"), "2028", "explicit", None, CONFIRMED),
+    ("كمان سنتين", ("delivery_date", "كمان سنتين", "2 years"), "2028", "calculated", "relative_date", CONFIRMED),
+    ("خلال 6 شهور", ("delivery_date", "6 شهور", "2027"), "2027-06", "calculated", "relative_date", CONFIRMED),
+    ("مش بعد 3 سنين", ("delivery_date", "مش بعد 3 سنين", "near"), "2029", "calculated", "relative_date", CONFIRMED),
+    ("مش عايز أستنى", ("delivery_date", "مش عايز أستنى", "immediate"),
+     "near", "inferred", "implied_wish", UNCONFIRMED),
+    ("على 48 شهر", ("plan_years", "48 شهر", "4"), 4, "calculated", "months_to_years", CONFIRMED),
+    # Values that had no name before
+    ("عايز قصر", ("property_type", "قصر", "palace"), "other", "explicit", None, UNCONFIRMED),
+    ("كافيه", ("property_type", "كافيه", "fnb"), "fnb", "explicit", None, CONFIRMED),
+    ("محتاج 4 غرف", ("bedrooms", "4 غرف", "4+"), 4, "explicit", None, CONFIRMED),
+    ("60 sqm max", ("area_m2", "60 sqm", "max 60"), 60, "explicit", None, CONFIRMED),
+    ("4+ bedrooms", ("bedrooms", "4+ bedrooms", "4+"), {"min": 4, "max": None}, "explicit", None, CONFIRMED),
+    ("دور واحد", ("levels", "دور واحد", "1"), 1, "explicit", None, CONFIRMED),
+])
+def test_how_a_value_was_found(text, slot, clean, kind, reason, confidence):
+    result, _ = ask_gpt(text, slot)
+    assert [(s.clean, s.extraction_kind, s.reason, s.confidence) for s in result.slots] == [
+        (clean, kind, reason, confidence)
+    ]
+
+
+@pytest.mark.parametrize("text, slot, expected", [
+    ("سعر المتر 38 ألف", ("area_m2", "38", "38"), ("price_per_m2", 38_000)),
+    ("سعر المتر 38 ألف", ("total_price", "38 ألف", "38000"), ("price_per_m2", 38_000)),
+    ("سعر المتر ال 38", ("monthly_installment", "سعر المتر ال 38", "38"), ("price_per_m2", 38_000)),
+    ("سعر المتر 38 ألف في 150 متر", ("area_m2", "150 متر", "150"), ("area_m2", 150)),
+    ("في مدينتي", ("project", "مدينتي", "Madinaty"), ("location", "loc_madinaty")),
+    ("near Mivida", ("location", "Mivida", "Mivida"), ("project", "Mivida")),
+])
+def test_a_value_in_the_wrong_slot_is_moved(text, slot, expected):
+    result, _ = ask_gpt(text, slot)
+    assert [(s.name, s.clean) for s in result.slots] == [expected]
+
+
+@pytest.mark.parametrize("text, slot, kind, clean", [
+    ("مش عايز جنينة", ("features", "جنينة", "garden"), "features", "garden"),
+    ("مش حدائق أكتوبر", ("excluded", "حدائق أكتوبر", "October Gardens"), "location", "loc_october_gardens"),
+    ("مش عايز مطبخ", ("excluded", "مطبخ", "kitchen"), "features", "مطبخ"),
+    ("بلاش الدور الأول", ("excluded", "الدور الأول", "1"), "floor", 1),
+])
+def test_refused_values(text, slot, kind, clean):
+    result, _ = ask_gpt(text, slot, kind=kind)
+    assert [(s.name, s.kind, s.clean) for s in result.slots] == [("excluded", kind, clean)]
+
+
+def test_a_wish_needs_a_quote_and_gives_way_to_a_stated_value():
+    wish = ("مفيش عندي صبر", "wants_near_delivery")
+    result, _ = ask_gpt("مفيش عندي صبر للانتظار", implied=[wish])
+    [slot] = result.slots
+    assert (slot.name, slot.clean, slot.raw, slot.extraction_kind, slot.confidence) == (
+        "delivery_date", "near", wish[0], "inferred", UNCONFIRMED,
+    )
+    assert ask_gpt("الاستلام امتى؟", implied=[wish])[0].slots == []
+    assert ask_gpt("استلام", implied=[("استلام", "wants_near_delivery")])[0].slots == []
+    assert ask_gpt("خايف من دخل الإيجار", implied=[("دخل الإيجار", "buying_to_invest")])[0].slots == []
+    stated, _ = ask_gpt("استلام 2028، مفيش عندي صبر", ("delivery_date", "استلام 2028", "2028"), implied=[wish])
+    assert [slot.clean for slot in stated.slots] == ["2028"]

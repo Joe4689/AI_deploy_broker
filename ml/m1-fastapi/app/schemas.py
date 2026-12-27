@@ -11,7 +11,7 @@ INTENTS = [
     "negotiation", "financing", "location_question", "follow_up",
     "unit_details_inquiry", "developer_or_roi_inquiry", "call_or_meeting_request", "buying_readiness",
     "price_objection", "product_or_location_mismatch", "decision_maker_blocker", "meeting_cancellation",
-    "timeline_postponement", "passive_brush_off", "not_interested", "opt_out_or_complaint",
+    "timeline_postponement", "passive_brush_off", "not_interested", "opt_out", "broker_complaint",
     "wrong_number_or_invalid",
     "sell_or_trade_in", "listing_forward", "other",
 ]
@@ -22,7 +22,15 @@ SLOTS = [
     "payment_type", "delivery_date", "meeting_datetime",
     # Added after reading what clients say in the labelled chats: docs/adr/0008
     "features", "floor", "levels", "bathrooms", "plan_years", "purpose",
+    # Added after an audit of the readings: docs/adr/0010
+    "outdoor_area_m2", "price_per_m2", "resale_over", "excluded",
 ]
+# What an "excluded" slot can refuse
+EXCLUDED_KINDS = ("location", "project", "property_type", "area_m2", "floor", "features")
+# How the value was found: in the client's words, from what they imply, or worked out from their words by a rule
+ExtractionKind = Literal["explicit", "inferred", "calculated"]
+# Why a value is not the client's own words. A fixed code, never text written by a model
+Reason = Literal["shorthand", "implied_wish", "location_of_project", "relative_date", "months_to_years"]
 # How often a "monthly_installment" is paid. The slot keeps its thesis name
 Period = Literal["monthly", "quarterly", "semi_annual", "yearly"]
 PERIODS = get_args(Period)
@@ -60,11 +68,16 @@ class AnalyzeRequest(BaseModel):
 class Slot(BaseModel):
     name: str
     raw: str
-    clean: Any = Field(description='A single value, or a range: {"min": 3000000, "max": 5000000}')
+    clean: Any = Field(
+        description='A single value, or a range: {"min": 3000000, "max": 5000000}. "4+ bedrooms" has no "max": null',
+    )
     unit: str | None = None
     period: Period | None = Field(
         default=None, description="How often an installment is paid, when the client says it",
     )
+    kind: str | None = Field(default=None, description='What an "excluded" slot refuses, such as "location"')
+    extraction_kind: ExtractionKind = "explicit"
+    reason: Reason | None = None
     confidence: float = Field(ge=0, le=1)
     source: str = "model+rule"
 

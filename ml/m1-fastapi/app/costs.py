@@ -5,8 +5,8 @@
     python -m app.costs --by month --days 365
     python -m app.costs --from 2026-12-01 --to 2026-12-15
 
-M1 adds one line per paid call to costs.jsonl: the time, the model and the cost that OpenRouter reported. It never
-holds a message or the key. Days follow this computer's clock.
+M1 adds one line per paid call to costs.jsonl: the time, the model, and the cost and tokens that OpenRouter reported.
+It never holds a message or the key. Days follow this computer's clock.
 """
 from __future__ import annotations
 
@@ -21,6 +21,8 @@ from threading import Lock
 
 DEFAULT_FILE = Path(__file__).resolve().parents[1] / "costs.jsonl"
 
+TOKENS = ("tokens_in", "tokens_cached", "tokens_out")
+
 logger = logging.getLogger("m1.costs")
 _lock = Lock()
 
@@ -29,9 +31,9 @@ def cost_file() -> Path:
     return Path(os.environ.get("M1_COST_FILE") or DEFAULT_FILE)
 
 
-def record(model: str, cost: float | None) -> None:
+def record(model: str, cost: float | None, tokens: dict[str, int] | None = None) -> None:
     """Adds one paid call. A file that cannot be written never stops a message from being read."""
-    call = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "model": model, "cost_usd": cost}
+    call = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "model": model, "cost_usd": cost, **(tokens or {})}
     try:
         with _lock, cost_file().open("a", encoding="utf-8") as file:
             file.write(json.dumps(call) + "\n")
@@ -51,6 +53,7 @@ def report(first: date, last: date, by: str = "day") -> str:
     """A table with one row per day, week or month that has paid calls, and one column per model."""
     costs: dict[date, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     calls: dict[date, int] = defaultdict(int)
+    tokens: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     unknown = damaged = 0
     path = cost_file()
     for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
@@ -67,6 +70,9 @@ def report(first: date, last: date, by: str = "day") -> str:
             costs[start][model] += amount
             calls[start] += 1
             unknown += cost is None
+            for name in TOKENS:
+                if isinstance(call.get(name), int):
+                    tokens[model][name] += call[name]
 
     title = f"AI costs from {first} to {last}"
     notes = []
@@ -85,11 +91,19 @@ def report(first: date, last: date, by: str = "day") -> str:
         rows.append([label, *(f"${amount:.5f}" for amount in (*amounts, sum(amounts))), str(calls[start])])
     totals = [sum(row[model] for row in costs.values()) for model in models]
     rows.append(["Total", *(f"${amount:.5f}" for amount in (*totals, sum(totals))), str(sum(calls.values()))])
-    widths = [max(len(row[column]) for row in rows) for column in range(len(rows[0]))]
-    table = ["  ".join([row[0].ljust(widths[0]), *(cell.rjust(width) for cell, width in zip(row[1:], widths[1:]))])
-             for row in rows]
+    table = _align(rows)
     line = "-" * len(table[0])
+    if tokens:
+        # Cached tokens are part of the ones sent, at a lower price
+        used = [[model, *(f"{tokens[model][name]:,}" for name in TOKENS)] for model in sorted(tokens)]
+        notes = [*_align([["Tokens", "Sent", "Of them cached", "Received"], *used]), *([""] if notes else []), *notes]
     return "\n".join([title, "", table[0], line, *table[1:-1], line, table[-1], *([""] if notes else []), *notes])
+
+
+def _align(rows: list[list[str]]) -> list[str]:
+    widths = [max(len(row[column]) for row in rows) for column in range(len(rows[0]))]
+    return ["  ".join([row[0].ljust(widths[0]), *(cell.rjust(width) for cell, width in zip(row[1:], widths[1:]))])
+            for row in rows]
 
 
 def main(arguments: list[str] | None = None) -> None:

@@ -35,6 +35,27 @@ def test_a_paid_call_is_saved_without_its_text_or_the_key():
     assert set(row) == {"at", "model", "cost_usd"}
 
 
+@pytest.mark.parametrize("usage, expected", [
+    ({"prompt_tokens": 4000, "completion_tokens": 90, "prompt_tokens_details": {"cached_tokens": 3800}}, (4000, 3800, 90)),
+    ({"input_tokens": 900, "output_tokens": 24}, (900, None, 24)),
+    ({"input_tokens": "900", "output_tokens": True, "prompt_tokens_details": 3}, (None, None, None)),
+])
+def test_tokens_are_saved_under_one_name(usage, expected):
+    call(lambda _: httpx.Response(200, json={"usage": {"cost": 0.001, **usage}}))
+    [row] = saved()
+    assert tuple(row.get(name) for name in costs.TOKENS) == expected
+
+
+def test_the_report_adds_up_the_tokens():
+    costs.record("openai/gpt-6-luna", 0.1, {"tokens_in": 4000, "tokens_cached": 3800, "tokens_out": 90})
+    costs.record("openai/gpt-6-luna", 0.1, {"tokens_in": 1000, "tokens_out": 10})
+    today = date.today()
+    assert costs.report(today, today).splitlines()[-2:] == [
+        "Tokens       Sent  Of them cached  Received",
+        "gpt-6-luna  5,000           3,800       100",
+    ]
+
+
 @pytest.mark.parametrize("usage", [None, {}, {"cost": None}, {"cost": "0.1"}, {"cost": -1}, {"cost": True}])
 def test_a_cost_that_is_not_reported_is_saved_as_unknown(usage):
     call(lambda _: httpx.Response(200, json={"usage": usage}))
