@@ -42,6 +42,7 @@ describe('toChatDetails', () => {
         raw: '4 غرف',
         confidence: 0.9,
         needsReview: false,
+        extractionKind: 'explicit',
         at: new Date(Date.UTC(2026, 11, 25, 12)),
         activityId: 'new',
       },
@@ -75,6 +76,40 @@ describe('toChatDetails', () => {
         ['roof', '1'],
       ],
     );
+  });
+
+  it('takes back a wish that the client refused later, and the other way round', () => {
+    const place = (clean: string) => ({ name: 'location' as const, clean });
+    const notThere = (clean: string) => ({
+      name: 'excluded' as const,
+      kind: 'location' as const,
+      clean,
+    });
+    const details = toChatDetails([
+      message('1', 9, [place('loc_october'), notThere('loc_sheikh_zayed')]),
+      message('2', 10, [
+        place('loc_sheikh_zayed'),
+        notThere('loc_october'),
+        notThere('loc_maadi'),
+      ]),
+    ]);
+    expect(details.map(({ name, value }) => [name, value])).toEqual([
+      ['location', 'Sheikh Zayed'],
+      ['excluded', '6th of October'],
+      ['excluded', 'Maadi'],
+    ]);
+  });
+
+  it('keeps what the client said over a later guess from their words', () => {
+    const details = toChatDetails([
+      message('1', 9, [{ clean: 2 }]),
+      message('2', 10, [
+        { clean: 3, extraction_kind: 'inferred', reason: 'implied_wish' },
+      ]),
+    ]);
+    expect(details).toEqual([
+      expect.objectContaining({ value: 2, extractionKind: 'explicit' }),
+    ]);
   });
 
   it('keeps ranges, units and the installment period', () => {

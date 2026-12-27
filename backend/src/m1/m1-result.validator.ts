@@ -1,19 +1,30 @@
 import {
+  M1_EXTRACTION_KINDS,
   M1_INTENTS,
   M1_PERIODS,
+  M1_REASONS,
   M1_SLOT_NAMES,
   M1AnalysisResult,
+  M1ExtractionKind,
   M1Intent,
   M1Period,
   M1Range,
+  M1Reason,
   M1RejectedError,
   M1Slot,
   M1SlotName,
+  M1TagMatch,
 } from './m1.types';
 
 const INTENT_SET = new Set<string>(M1_INTENTS);
 const SLOT_NAME_SET = new Set<string>(M1_SLOT_NAMES);
-const PERIOD_SET = new Set<unknown>(M1_PERIODS);
+/** Fields that only some slots have, and the words each can hold. */
+const OPTIONAL_WORDS = {
+  period: new Set<unknown>(M1_PERIODS),
+  kind: SLOT_NAME_SET as ReadonlySet<unknown>,
+  extraction_kind: new Set<unknown>(M1_EXTRACTION_KINDS),
+  reason: new Set<unknown>(M1_REASONS),
+} as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -32,14 +43,15 @@ function isUnitProbability(value: unknown): value is number {
   );
 }
 
-/** A range has exactly two finite numbers, lowest first. */
+/** A range has a lowest and a highest number, in that order. The highest is null in "4+". */
 export function isM1Range(value: unknown): value is M1Range {
   return (
     isPlainObject(value) &&
     Object.keys(value).length === 2 &&
     Number.isFinite(value.min) &&
-    Number.isFinite(value.max) &&
-    (value.min as number) <= (value.max as number)
+    (value.max === null ||
+      (Number.isFinite(value.max) &&
+        (value.min as number) <= (value.max as number)))
   );
 }
 
@@ -75,9 +87,15 @@ function validateSlot(rawSlot: unknown, index: number): M1Slot {
   if (rawSlot.unit !== null && typeof rawSlot.unit !== 'string') {
     rejectInvalid(`slots[${index}].unit must be a string or null`);
   }
-  const period = rawSlot.period ?? null;
-  if (period !== null && !PERIOD_SET.has(period)) {
-    rejectInvalid(`slots[${index}].period is invalid`);
+  const optional: Record<string, unknown> = {};
+  for (const [field, words] of Object.entries(OPTIONAL_WORDS)) {
+    const value = rawSlot[field] ?? null;
+    if (value !== null && !words.has(value)) {
+      rejectInvalid(`slots[${index}].${field} is invalid`);
+    }
+    if (value !== null) {
+      optional[field] = value;
+    }
   }
   if (!isUnitProbability(rawSlot.confidence)) {
     rejectInvalid(`slots[${index}].confidence must be finite in [0, 1]`);
@@ -91,10 +109,28 @@ function validateSlot(rawSlot: unknown, index: number): M1Slot {
     raw: rawSlot.raw,
     clean: rawSlot.clean,
     unit: rawSlot.unit,
-    ...(period === null ? {} : { period: period as M1Period }),
+    ...(optional as {
+      period?: M1Period;
+      kind?: M1SlotName;
+      extraction_kind?: M1ExtractionKind;
+      reason?: M1Reason;
+    }),
     confidence: rawSlot.confidence,
     source: rawSlot.source,
   };
+}
+
+/** Checks the answer of `/v1/match-tag`. */
+export function validateTagMatch(body: unknown): M1TagMatch {
+  if (
+    !isPlainObject(body) ||
+    typeof body.sure !== 'boolean' ||
+    (body.intent !== null &&
+      (typeof body.intent !== 'string' || !INTENT_SET.has(body.intent)))
+  ) {
+    rejectInvalid('not a tag match');
+  }
+  return { intent: body.intent as M1Intent | null, sure: body.sure };
 }
 
 /**

@@ -22,6 +22,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { ParseCuidPipe } from '../common/pipes/parse-cuid.pipe';
 import { ActivitiesService } from './activities.service';
 import {
+  ActivityDto,
   CreateActivityResponseDto,
   TimelineResponseDto,
 } from './dto/activity.dto';
@@ -38,7 +39,8 @@ export class ActivitiesController {
   @Post(':id/activities')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'Record an interaction (call, WhatsApp, note) on a lead (assignee only)',
+    summary:
+      'Record an interaction (call, WhatsApp, note) on a lead (assignee only)',
   })
   @ApiParam({ name: 'id', description: 'Lead unique identifier (CUID)' })
   @ApiResponse({
@@ -62,9 +64,30 @@ export class ActivitiesController {
     return this.activitiesService.createActivity(id, dto, user);
   }
 
+  @Post(':id/activities/:activityId/undo')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Undo a note, so it no longer moves the score (assignee only)',
+  })
+  @ApiParam({ name: 'id', description: 'Lead unique identifier (CUID)' })
+  @ApiParam({ name: 'activityId', description: 'Note identifier (CUID)' })
+  @ApiResponse({ status: HttpStatus.OK, type: ActivityDto })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Note not found or caller is not assignee',
+  })
+  async undoNote(
+    @Param('id', ParseCuidPipe) id: string,
+    @Param('activityId', ParseCuidPipe) activityId: string,
+    @CurrentUser() user: User,
+  ): Promise<ActivityDto> {
+    return this.activitiesService.undoNote(id, activityId, user);
+  }
+
   @Get(':id/timeline')
   @ApiOperation({
-    summary: 'Retrieve lead activity timeline with cursor pagination (readable by assignee or team leader)',
+    summary:
+      'Retrieve lead activity timeline with cursor pagination (readable by assignee or team leader)',
   })
   @ApiParam({ name: 'id', description: 'Lead unique identifier (CUID)' })
   @ApiResponse({

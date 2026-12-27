@@ -2,6 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { LeadPriority, LeadStatus, PropertyType } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsArray,
   IsEnum,
   IsIn,
@@ -64,6 +65,15 @@ export class GetMyLeadsQueryDto {
   @NoControlCharacters()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   search?: string;
+
+  @ApiPropertyOptional({
+    description: 'Look for the search string in the WhatsApp messages too',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  @Transform(({ value }) => value === true || value === 'true')
+  searchMessages?: boolean;
 
   @ApiPropertyOptional({
     enum: ['overdue', 'today', 'upcoming'],

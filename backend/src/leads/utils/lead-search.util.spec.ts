@@ -1,9 +1,6 @@
 import { jest } from '@jest/globals';
 import { FieldCryptoService } from '../../crypto/field-crypto.service';
-import {
-  isPhoneNumberSearch,
-  buildLeadSearchFilter,
-} from './lead-search.util';
+import { isPhoneNumberSearch, buildLeadSearchFilter } from './lead-search.util';
 
 describe('Lead Search Utilities', () => {
   let mockCrypto: FieldCryptoService;
@@ -72,6 +69,19 @@ describe('Lead Search Utilities', () => {
           mode: 'insensitive',
         },
       });
+    });
+
+    it('looks in the WhatsApp messages too when asked, but not for a phone number', () => {
+      const text = { contains: 'garden', mode: 'insensitive' };
+      expect(buildLeadSearchFilter('garden', mockCrypto, true)).toEqual({
+        OR: [
+          { fullName: text },
+          { activities: { some: { type: 'WHATSAPP', content: text } } },
+        ],
+      });
+      expect(
+        buildLeadSearchFilter('0100 123 4567', mockCrypto, true),
+      ).toHaveProperty('phoneHash');
     });
   });
 });

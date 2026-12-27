@@ -3,6 +3,7 @@ import { toNullableNumber } from '../leads/mappers/lead.mapper';
 import { isM1Range } from './m1-result.validator';
 import {
   AiSuggestionField,
+  M1ExtractionKind,
   M1Period,
   M1Slot,
   MIN_BUDGET_SUGGESTION_EGP,
@@ -19,6 +20,10 @@ export interface MappedSuggestion {
   field: AiSuggestionField;
   value: string | number;
   label: string;
+  /** How sure M1 is: anything but "explicit" is for the broker to check first. */
+  extractionKind: M1ExtractionKind;
+  /** The client's own words. */
+  raw: string;
 }
 
 export interface MappedDetail {
@@ -45,12 +50,33 @@ const PROPERTY_TYPE_MAP = new Map<string, PropertyType>([
   ['chalet', PropertyType.CHALET],
   ['office', PropertyType.OFFICE],
   ['retail', PropertyType.RETAIL],
+  ['studio', PropertyType.STUDIO],
+  ['clinic', PropertyType.CLINIC],
+  ['fnb', PropertyType.FNB],
+  ['other', PropertyType.OTHER],
 ]);
 
 const LOCATION_MAP = new Map<string, string>([
   ['loc_tagamoa', 'New Cairo'],
   ['loc_new_cairo', 'New Cairo'],
   ['loc_sheikh_zayed', 'Sheikh Zayed'],
+  ['loc_new_zayed', 'New Zayed'],
+  ['loc_october', '6th of October'],
+  ['loc_october_gardens', 'October Gardens'],
+  ['loc_ras_el_hekma', 'Ras El Hekma'],
+  ['loc_dabaa', 'Dabaa'],
+  ['loc_sidi_abdelrahman', 'Sidi Abdelrahman'],
+  ['loc_north_coast', 'North Coast'],
+  ['loc_new_alamein', 'New Alamein'],
+  ['loc_ain_sokhna', 'Ain Sokhna'],
+  ['loc_el_gouna', 'El Gouna'],
+  ['loc_new_capital', 'New Capital'],
+  ['loc_mostakbal_city', 'Mostakbal City'],
+  ['loc_maadi', 'Maadi'],
+  ['loc_heliopolis', 'Heliopolis'],
+  ['loc_new_heliopolis', 'New Heliopolis'],
+  ['loc_el_shorouk', 'El Shorouk'],
+  ['loc_madinaty', 'Madinaty'],
 ]);
 
 /** The area name used on leads for a place M1 knows, or null. */
@@ -92,7 +118,9 @@ export function mapSuggestions(
       details.push({
         name: slot.name,
         value: isM1Range(slot.clean)
-          ? `${slot.clean.min}-${slot.clean.max}`
+          ? slot.clean.max === null
+            ? `${slot.clean.min}+`
+            : `${slot.clean.min}-${slot.clean.max}`
           : (slot.clean ?? slot.raw),
         unit: slot.unit,
         ...(slot.period ? { period: slot.period } : {}),
@@ -107,7 +135,7 @@ function mapPropertyTypeSuggestion(
   slots: readonly M1Slot[],
   lead: SuggestionLeadSnapshot,
 ): MappedSuggestion | null {
-  let bestSlot: { type: PropertyType; confidence: number } | null = null;
+  let bestSlot: { type: PropertyType; slot: M1Slot } | null = null;
 
   for (const slot of slots) {
     if (
@@ -123,8 +151,8 @@ function mapPropertyTypeSuggestion(
       continue;
     }
 
-    if (!bestSlot || slot.confidence > bestSlot.confidence) {
-      bestSlot = { type: mapped, confidence: slot.confidence };
+    if (!bestSlot || slot.confidence > bestSlot.slot.confidence) {
+      bestSlot = { type: mapped, slot };
     }
   }
 
@@ -136,6 +164,7 @@ function mapPropertyTypeSuggestion(
     field: 'propertyType',
     value: bestSlot.type,
     label: 'property type',
+    ...sourceOf(bestSlot.slot),
   };
 }
 
@@ -173,6 +202,7 @@ function mapPreferredAreaSuggestions(
       field: 'preferredAreas',
       value: mappedArea,
       label: 'preferred area',
+      ...sourceOf(slot),
     });
   }
 
@@ -183,7 +213,7 @@ function mapBudgetMaxSuggestion(
   slots: readonly M1Slot[],
   lead: SuggestionLeadSnapshot,
 ): MappedSuggestion | null {
-  const distinctPrices = new Set<number>();
+  const distinctPrices = new Map<number, M1Slot>();
 
   for (const slot of slots) {
     if (
@@ -197,7 +227,7 @@ function mapBudgetMaxSuggestion(
     // "3 to 5 million" sets the most the client would pay
     const price = isM1Range(slot.clean) ? slot.clean.max : slot.clean;
     if (typeof price === 'number' && Number.isFinite(price)) {
-      distinctPrices.add(price);
+      distinctPrices.set(price, slot);
     }
   }
 
@@ -205,7 +235,7 @@ function mapBudgetMaxSuggestion(
     return null;
   }
 
-  const [price] = distinctPrices;
+  const [[price, source]] = distinctPrices;
   if (price < MIN_BUDGET_SUGGESTION_EGP) {
     return null;
   }
@@ -219,5 +249,15 @@ function mapBudgetMaxSuggestion(
     field: 'budgetMax',
     value: price,
     label: 'budget (price mentioned)',
+    ...sourceOf(source),
+  };
+}
+
+function sourceOf(
+  slot: M1Slot,
+): Pick<MappedSuggestion, 'extractionKind' | 'raw'> {
+  return {
+    extractionKind: slot.extraction_kind ?? 'explicit',
+    raw: slot.raw,
   };
 }

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import {
   ActivityDirection,
@@ -9,6 +10,7 @@ import {
   CallOutcome,
   FollowUpStatus,
   LeadStatus,
+  NoteTagStatus,
   Prisma,
   User,
 } from '@prisma/client';
@@ -18,6 +20,7 @@ import { tryStatusTransition } from '../leads/utils/lead-transition.util';
 import { MessageAnalysisService } from '../m1/message-analysis.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  ActivityDto,
   AiAnalysisSummaryDto,
   CreateActivityResponseDto,
   TimelineResponseDto,
@@ -49,6 +52,9 @@ export class ActivitiesService {
   ): Promise<CreateActivityResponseDto> {
     const direction = dto.direction ?? ActivityDirection.OUTBOUND;
     const isInbound = direction === ActivityDirection.INBOUND;
+    if (dto.readyTag && dto.noteTagId) {
+      throw new BadRequestException('Send readyTag or noteTagId, not both');
+    }
 
     const { activity, updatedLead, aiAnalysis } =
       await this.prisma.tenantTransaction(async (tx) => {
@@ -102,6 +108,10 @@ export class ActivitiesService {
           });
         }
 
+        if (dto.noteTagId) {
+          await this.checkNoteTag(tx, dto.noteTagId, user.id);
+        }
+
         // 4. Create primary activity
         const createdActivity = await tx.activity.create({
           data: {
@@ -112,7 +122,9 @@ export class ActivitiesService {
             direction,
             callOutcome: dto.callOutcome ?? null,
             durationSeconds: dto.durationSeconds ?? null,
-            content: dto.content?.trim() ?? null,
+            content: dto.content?.trim() || null,
+            readyTag: dto.readyTag ?? null,
+            noteTagId: dto.noteTagId ?? null,
             occurredAt,
           },
           include: ACTIVITY_INCLUDE,
@@ -179,6 +191,61 @@ export class ActivitiesService {
       });
 
     return this.mapper.toCreateResponseDto(activity, updatedLead, aiAnalysis);
+  }
+
+  /**
+   * POST /leads/:id/activities/:activityId/undo (assignee only): the note stays on the timeline, and
+   * no longer moves the score.
+   */
+  async undoNote(
+    leadId: string,
+    activityId: string,
+    user: Pick<User, 'id' | 'role' | 'brokerageId'>,
+  ): Promise<ActivityDto> {
+    const activity = await this.prisma.tenantTransaction(async (tx) => {
+      const lead = await this.leadAccessService.findWritable(leadId, user, tx);
+      // Only the first press writes, so undoing twice keeps the first time
+      await tx.activity.updateMany({
+        where: {
+          id: activityId,
+          leadId: lead.id,
+          type: ActivityType.NOTE,
+          undoneAt: null,
+        },
+        data: { undoneAt: new Date(), undoneById: user.id },
+      });
+      return tx.activity.findFirst({
+        where: { id: activityId, leadId: lead.id, type: ActivityType.NOTE },
+        include: ACTIVITY_INCLUDE,
+      });
+    });
+    if (!activity) {
+      throw new NotFoundException('Note not found');
+    }
+    return this.mapper.toDto(activity);
+  }
+
+  /** A note can have a tag of the author's own team, also while it waits for the team leader. */
+  private async checkNoteTag(
+    tx: Prisma.TransactionClient,
+    id: string,
+    userId: string,
+  ): Promise<void> {
+    const tag = await tx.noteTag.findFirst({
+      where: {
+        id,
+        status: { in: [NoteTagStatus.ACTIVE, NoteTagStatus.WAITING] },
+        team: {
+          OR: [{ leaderId: userId }, { members: { some: { id: userId } } }],
+        },
+      },
+      select: { id: true },
+    });
+    if (!tag) {
+      throw new BadRequestException(
+        "noteTagId must be a tag that the caller's team can use",
+      );
+    }
   }
 
   /**

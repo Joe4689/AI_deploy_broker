@@ -145,6 +145,7 @@ export class LeadsService {
       priority,
       propertyType,
       search,
+      searchMessages,
       followUp,
       bucket,
       sortBy,
@@ -174,7 +175,11 @@ export class LeadsService {
     }
 
     // Search: phone blind index exact match vs partial name
-    const searchFilter = buildLeadSearchFilter(search, this.crypto);
+    const searchFilter = buildLeadSearchFilter(
+      search,
+      this.crypto,
+      searchMessages,
+    );
     if (searchFilter) {
       Object.assign(where, searchFilter);
     }

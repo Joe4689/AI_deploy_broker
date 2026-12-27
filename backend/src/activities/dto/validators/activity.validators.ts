@@ -115,9 +115,15 @@ export function IsContentValid(validationOptions?: ValidationOptions) {
       options: validationOptions,
       validator: {
         validate(value: unknown, args: ValidationArguments) {
-          const obj = args.object as { type?: unknown; direction?: unknown };
+          const obj = args.object as {
+            type?: unknown;
+            direction?: unknown;
+            readyTag?: unknown;
+            noteTagId?: unknown;
+          };
+          const hasTag = Boolean(obj.readyTag ?? obj.noteTagId);
           const isRequired =
-            obj.type === ActivityType.NOTE ||
+            (obj.type === ActivityType.NOTE && !hasTag) ||
             obj.direction === ActivityDirection.INBOUND;
           if (isRequired) {
             return (
@@ -139,12 +145,31 @@ export function IsContentValid(validationOptions?: ValidationOptions) {
         defaultMessage(args: ValidationArguments) {
           const obj = args.object as { type?: unknown; direction?: unknown };
           if (obj.type === ActivityType.NOTE) {
-            return 'content is required for NOTE activities (1-2000 characters, no control characters)';
+            return 'content is required for NOTE activities without a tag (1-2000 characters, no control characters)';
           }
           if (obj.direction === ActivityDirection.INBOUND) {
             return 'content is required for INBOUND WHATSAPP activities (1-2000 characters, no control characters)';
           }
           return 'content must not exceed 2000 characters and contain no control characters';
+        },
+      },
+    });
+  };
+}
+
+export function IsOnlyForNotes(validationOptions?: ValidationOptions) {
+  return function (object: object, propertyName: string) {
+    registerDecorator({
+      name: 'isOnlyForNotes',
+      target: object.constructor,
+      propertyName: propertyName,
+      options: validationOptions,
+      validator: {
+        validate(_value: unknown, args: ValidationArguments) {
+          return (args.object as { type?: unknown }).type === ActivityType.NOTE;
+        },
+        defaultMessage(args: ValidationArguments) {
+          return `${args.property} is only allowed for NOTE activities`;
         },
       },
     });
@@ -173,7 +198,9 @@ export function IsValidOccurredAt(validationOptions?: ValidationOptions) {
           const now = Date.now();
           const twoMinutesInFuture = now + 2 * 60 * 1000;
           const thirtyDaysInPast = now - 30 * 24 * 60 * 60 * 1000;
-          return d.getTime() <= twoMinutesInFuture && d.getTime() >= thirtyDaysInPast;
+          return (
+            d.getTime() <= twoMinutesInFuture && d.getTime() >= thirtyDaysInPast
+          );
         },
         defaultMessage() {
           return 'occurredAt must not be more than 2 minutes in the future and not older than 30 days';

@@ -62,7 +62,7 @@ describe('toLeadScoringDto', () => {
   });
 
   it('keeps the reason for "do not contact", which has no points', () => {
-    const contributions = [{ code: 'opt_out_or_complaint', points: 0 }];
+    const contributions = [{ code: 'opt_out', points: 0 }];
     expect(
       toLeadScoringDto(
         current({

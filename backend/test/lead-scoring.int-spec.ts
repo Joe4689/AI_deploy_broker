@@ -24,6 +24,12 @@ class FakeM1 {
     let raw = '';
     req.on('data', (chunk) => (raw += chunk));
     req.on('end', () => {
+      if (req.url === '/v1/match-tag') {
+        const { description } = JSON.parse(raw) as { description: string };
+        const sure = description in THESIS_POINTS.intents;
+        FakeM1.send(res, 200, { intent: sure ? description : null, sure });
+        return;
+      }
       const { text } = JSON.parse(raw) as { text: string };
       this.texts.push(text);
       if (!this.respond?.(text, res)) {
@@ -91,7 +97,7 @@ describe('Lead scoring (Integration)', () => {
 
   const api = (
     token: string,
-    method: 'get' | 'post' | 'put',
+    method: 'get' | 'post' | 'put' | 'patch' | 'delete',
     path: string,
     body?: object,
   ) =>
@@ -181,6 +187,10 @@ describe('Lead scoring (Integration)', () => {
     await query(`DELETE FROM leads WHERE id LIKE 'clh1score%'`);
     await query(`DELETE FROM scoring_runs`);
     await query(`DELETE FROM scoring_rules`);
+    await query(`DELETE FROM note_tags`);
+    await query(
+      `DELETE FROM notifications WHERE type IN ('BROKER_COMPLAINT', 'NOTE_TAG_WAITING')`,
+    );
   });
 
   afterAll(async () => {
@@ -227,25 +237,25 @@ describe('Lead scoring (Integration)', () => {
         'viewing_request budget',
       ]);
 
-      // 50 + 30 viewing + 10 budget + 10 fast reply + 20 faded by 72 h (7.1), at most 100
+      // 40 + 30 viewing + 10 budget + 10 fast reply + 20 faded by 72 h (7.1)
       const { body } = await api(broker1, 'get', '/leads/my?bucket=HOT').expect(
         200,
       );
       expect(body.items).toHaveLength(1);
       expect(body.items[0]).toMatchObject({
         id: LEAD_1,
-        score: 100,
+        score: 97,
         lastClientMessageAt: logged.body.occurredAt,
         scoring: {
           state: 'SCORED',
-          score: 100,
+          score: 97,
           bucket: 'HOT',
           reasons: [
             { code: 'viewing_request', points: 30, activityId: logged.body.id },
             { code: 'detail_budget', points: 10 },
             { code: 'fast_reply', points: 10 },
           ],
-          rulesVersion: 'm2-policy-1.0.0',
+          rulesVersion: 'm2-policy-1.1.0',
           pointsVersion: 0,
         },
       });
@@ -297,8 +307,8 @@ describe('Lead scoring (Integration)', () => {
           lead.scoring.bucket,
         ]),
       ).toEqual([
-        [LEAD_2, 60, 'WARM'],
-        [LEAD_1, 20, 'COLD'],
+        [LEAD_2, 50, 'WARM'],
+        [LEAD_1, 10, 'COLD'],
         [LEAD_3, null, null],
       ]);
       const cold = await api(leader, 'get', '/team/leads?bucket=COLD').expect(
@@ -319,7 +329,7 @@ describe('Lead scoring (Integration)', () => {
       await press(broker1);
       expect(m1.texts).toEqual(['viewing_request']);
       const { trend } = await getScoring(leader, LEAD_1);
-      expect(trend.map((point: any) => point.score)).toEqual([20, 50]);
+      expect(trend.map((point: any) => point.score)).toEqual([10, 40]);
     });
 
     it('is only for brokers and team leaders', async () => {
@@ -339,7 +349,7 @@ describe('Lead scoring (Integration)', () => {
       m1.respond = (_text, res) =>
         FakeM1.send(res, 200, {
           ...FakeM1.read('price_inquiry'),
-          intents: ['opt_out_or_complaint'],
+          intents: ['opt_out'],
         });
       expect(await press(broker1)).toMatchObject({
         messages: { total: 1 },
@@ -349,7 +359,7 @@ describe('Lead scoring (Integration)', () => {
         state: 'DO_NOT_CONTACT',
         score: 0,
         bucket: 'COLD',
-        reasons: [{ code: 'opt_out_or_complaint' }],
+        reasons: [{ code: 'opt_out' }],
       });
     });
 
@@ -466,7 +476,7 @@ describe('Lead scoring (Integration)', () => {
       });
       // It gave up early: 5 failures in a row, and what was already on its way
       expect(m1.texts.length).toBeLessThanOrEqual(20);
-      expect((await getScoring(broker1, LEAD_1)).score).toBe(60);
+      expect((await getScoring(broker1, LEAD_1)).score).toBe(50);
 
       m1.respond = null;
       expect(await press(broker1)).toMatchObject({
@@ -474,7 +484,7 @@ describe('Lead scoring (Integration)', () => {
         leads: { scored: 2 },
         error: null,
       });
-      expect((await getScoring(broker1, LEAD_1)).score).toBe(90);
+      expect((await getScoring(broker1, LEAD_1)).score).toBe(80);
     });
 
     it('stops at once when the credit is gone', async () => {
@@ -503,7 +513,7 @@ describe('Lead scoring (Integration)', () => {
         messages: { total: 3, read: 1, failed: 2 },
         leads: { scored: 2, notUpdated: 0 },
       });
-      expect((await getScoring(broker1, LEAD_1)).score).toBe(60);
+      expect((await getScoring(broker1, LEAD_1)).score).toBe(50);
       expect(await getScoring(broker1, LEAD_2)).toMatchObject({
         state: 'NEEDS_REVIEW',
         score: null,
@@ -516,6 +526,260 @@ describe('Lead scoring (Integration)', () => {
       expect(body).toMatchObject([
         { needsReview: true, abstainReason: 'processing_failed' },
       ]);
+    });
+  });
+
+  it('counts the details of a message whose intent was not clear', async () => {
+    await addLead(LEAD_1);
+    await addMessages(LEAD_1, ['budget']);
+    m1.respond = (text, res) =>
+      FakeM1.send(res, 200, {
+        ...FakeM1.read(text),
+        abstain_reason: 'no_intent_above_threshold',
+      });
+    await press(broker1);
+    expect(await getScoring(broker1, LEAD_1)).toMatchObject({
+      score: 50,
+      reasons: [{ code: 'detail_budget', points: 10 }],
+    });
+  });
+
+  it("tells the team leader about a complaint once, and not about the leader's own", async () => {
+    await addLead(LEAD_1);
+    await addLead(LEAD_2, 'usr-cairo-leader');
+    await addMessages(LEAD_1, ['broker_complaint']);
+    await addMessages(LEAD_2, ['broker_complaint']);
+    await press(leader);
+    await press(leader);
+    const alerts = async (token: string) =>
+      (
+        await api(token, 'get', '/notifications/my').expect(200)
+      ).body.items.filter(
+        ({ type }: { type: string }) => type === 'BROKER_COMPLAINT',
+      );
+    expect(await alerts(leader)).toMatchObject([{ lead: { id: LEAD_1 } }]);
+    expect(await alerts(broker1)).toEqual([]);
+    expect((await getScoring(leader, LEAD_1)).score).toBe(30);
+  });
+
+  it('finds a lead by what was said in its chat, when asked', async () => {
+    await addLead(LEAD_1);
+    await addMessages(LEAD_1, ['a Garden, please']);
+    const find = async (rest: string) =>
+      (await api(broker1, 'get', `/leads/my?search=garden${rest}`).expect(200))
+        .body.items.length;
+    expect(await find('')).toBe(0);
+    expect(await find('&searchMessages=true')).toBe(1);
+  });
+
+  describe('agent notes', () => {
+    const addNote = (token: string, body: object) =>
+      api(token, 'post', `/leads/${LEAD_1}/activities`, {
+        type: 'NOTE',
+        ...body,
+      });
+    const scoreNow = async () => {
+      await press(broker1);
+      return getScoring(broker1, LEAD_1);
+    };
+    const customTags = async (token: string) =>
+      (await api(token, 'get', '/note-tags').expect(200)).body.custom;
+    const ownScore = {
+      name: 'Rich uncle',
+      description: 'A relative pays',
+      points: 15,
+      reason: 'They pay in cash',
+    };
+
+    it('move the score from the next press, until they are undone', async () => {
+      await addLead(LEAD_1);
+      await addMessages(LEAD_1, ['price_inquiry']);
+      expect((await scoreNow()).score).toBe(50);
+      await addNote(broker1, { content: 'Just a note' }).expect(201);
+      expect((await scoreNow()).score).toBe(50);
+
+      const note = await addNote(broker1, {
+        readyTag: 'POSTPONED',
+        content: 'After the summer',
+      }).expect(201);
+      expect(note.body).toMatchObject({
+        content: 'After the summer',
+        tag: { code: 'POSTPONED', status: 'ACTIVE' },
+        user: { id: 'usr-cairo-broker-1' },
+      });
+      expect(await scoreNow()).toMatchObject({
+        score: 35,
+        reasons: [
+          {
+            code: 'note',
+            points: -15,
+            tagKey: 'POSTPONED',
+            by: expect.any(String),
+            activityId: note.body.id,
+          },
+          { code: 'price_inquiry' },
+        ],
+      });
+
+      const undo = `/leads/${LEAD_1}/activities/${note.body.id}/undo`;
+      await api(broker2, 'post', undo).expect(404);
+      await api(leader, 'post', undo).expect(404);
+      const undone = await api(broker1, 'post', undo).expect(200);
+      expect(undone.body.undoneAt).toEqual(expect.any(String));
+      const again = await api(broker1, 'post', undo).expect(200);
+      expect(again.body.undoneAt).toBe(undone.body.undoneAt);
+      expect((await scoreNow()).score).toBe(50);
+    });
+
+    it('do not count as a reply to the client', async () => {
+      await addLead(LEAD_1);
+      await addNote(broker1, { readyTag: 'MADE_AN_OFFER' }).expect(201);
+      await addMessages(LEAD_1, ['other']);
+      expect((await scoreNow()).score).toBe(55);
+    });
+
+    it('can have a tag that the AI matched, with no approval', async () => {
+      await addLead(LEAD_1);
+      const tag = {
+        name: 'Waiting for bonus',
+        description: 'timeline_postponement',
+      };
+      const match = await api(broker1, 'post', '/note-tags/match', tag).expect(
+        200,
+      );
+      expect(match.body).toEqual({
+        intent: 'timeline_postponement',
+        sure: true,
+        points: -15,
+        available: true,
+        similar: [],
+        similarReady: 'POSTPONED',
+      });
+      const created = await api(broker1, 'post', '/note-tags', {
+        ...tag,
+        intent: match.body.intent,
+      }).expect(201);
+      expect(created.body).toMatchObject({ status: 'ACTIVE', points: -15 });
+      await addNote(broker1, { noteTagId: created.body.id }).expect(201);
+      expect((await scoreNow()).score).toBe(25);
+
+      // The same name again, in other letters
+      const twice = await api(broker2, 'post', '/note-tags', {
+        ...tag,
+        name: 'WAITING FOR BONUS',
+      }).expect(409);
+      expect(twice.body.code).toBe('TAG_EXISTS');
+      const unsure = await api(broker2, 'post', '/note-tags/match', {
+        name: 'Waiting for his bonus',
+        description: 'something else',
+      }).expect(200);
+      expect(unsure.body).toMatchObject({
+        intent: null,
+        sure: false,
+        points: 0,
+        similar: [{ id: created.body.id }],
+        similarReady: null,
+      });
+    });
+
+    it('count own points only after the leader approves the tag, on every note', async () => {
+      await addLead(LEAD_1);
+      const { body: tag } = await api(broker1, 'post', '/note-tags', {
+        ...ownScore,
+        suggestedIntent: 'financing',
+      }).expect(201);
+      expect(tag).toMatchObject({
+        status: 'WAITING',
+        points: 0,
+        ownPoints: 15,
+      });
+      await addNote(broker1, { noteTagId: tag.id }).expect(201);
+      expect((await scoreNow()).state).toBe('NO_MESSAGES');
+
+      const inbox = await api(leader, 'get', '/notifications/my').expect(200);
+      expect(inbox.body.items[0]).toMatchObject({
+        type: 'NOTE_TAG_WAITING',
+        entityId: tag.id,
+      });
+      expect(await customTags(leader)).toMatchObject([
+        { id: tag.id, closestIntent: 'financing', closestPoints: 10 },
+      ]);
+      const review = (token: string, body: object) =>
+        api(token, 'patch', `/note-tags/${tag.id}`, body);
+      await review(broker1, { status: 'ACTIVE' }).expect(403);
+      await review(alexLeader, { status: 'ACTIVE' }).expect(404);
+      await review(leader, { status: 'ACTIVE' }).expect(200);
+      expect((await scoreNow()).score).toBe(55);
+      // The leader can change it later, also to an intent
+      const changed = await review(leader, {
+        status: 'ACTIVE',
+        intent: 'price_objection',
+      }).expect(200);
+      expect(changed.body).toMatchObject({ points: -5, ownPoints: null });
+      expect((await scoreNow()).score).toBe(35);
+
+      await api(broker1, 'delete', `/note-tags/${tag.id}`).expect(403);
+      await api(leader, 'delete', `/note-tags/${tag.id}`).expect(204);
+      expect(await customTags(broker1)).toEqual([]);
+      expect((await scoreNow()).state).toBe('NO_MESSAGES');
+      const timeline = await api(
+        broker1,
+        'get',
+        `/leads/${LEAD_1}/timeline`,
+      ).expect(200);
+      expect(timeline.body.items[0].tag).toEqual({
+        code: null,
+        id: tag.id,
+        name: 'Rich uncle',
+        status: 'REMOVED',
+      });
+      await addNote(broker1, { noteTagId: tag.id }).expect(400);
+    });
+
+    it('keep a rejected tag at 0 points, and need no approval from the leader for their own', async () => {
+      await addLead(LEAD_1);
+      const { body: tag } = await api(
+        broker1,
+        'post',
+        '/note-tags',
+        ownScore,
+      ).expect(201);
+      await addNote(broker1, { noteTagId: tag.id }).expect(201);
+      await api(leader, 'patch', `/note-tags/${tag.id}`, {
+        status: 'REJECTED',
+      }).expect(200);
+      expect((await scoreNow()).state).toBe('NO_MESSAGES');
+      const own = await api(leader, 'post', '/note-tags', {
+        ...ownScore,
+        name: 'Cash buyer',
+      }).expect(201);
+      expect(own.body).toMatchObject({ status: 'ACTIVE', points: 15 });
+    });
+
+    it('are refused with two sources, too many points, or a tag of another team', async () => {
+      await addLead(LEAD_1);
+      for (const wrong of [
+        { ...ownScore, points: 21 },
+        { ...ownScore, reason: undefined },
+        { ...ownScore, intent: 'financing' },
+        { ...ownScore, name: 'x'.repeat(41) },
+      ]) {
+        await api(broker1, 'post', '/note-tags', wrong).expect(400);
+      }
+      const { body: alexTag } = await api(
+        alexLeader,
+        'post',
+        '/note-tags',
+        ownScore,
+      ).expect(201);
+      expect(await customTags(broker1)).toEqual([]);
+      await addNote(broker1, { noteTagId: alexTag.id }).expect(400);
+      await addNote(broker1, {
+        noteTagId: alexTag.id,
+        readyTag: 'POSTPONED',
+      }).expect(400);
+      const cairo = backend.app.get(PrismaService).withTenant(CAIRO);
+      expect(await cairo.noteTag.count()).toBe(0);
     });
   });
 
@@ -559,13 +823,13 @@ describe('Lead scoring (Integration)', () => {
       await addMessages(LEAD_1, ['price_inquiry']);
       await press(broker1);
       await save(leader, { basedOnVersion: 0, points }).expect(200);
-      expect((await getScoring(broker1, LEAD_1)).score).toBe(60);
+      expect((await getScoring(broker1, LEAD_1)).score).toBe(50);
 
       m1.texts.length = 0;
       await press(broker1);
       expect(m1.texts).toEqual([]);
       expect(await getScoring(broker1, LEAD_1)).toMatchObject({
-        score: 75,
+        score: 65,
         pointsVersion: 1,
       });
     });

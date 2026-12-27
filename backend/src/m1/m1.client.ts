@@ -1,10 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { validateM1Result } from './m1-result.validator';
+import { validateM1Result, validateTagMatch } from './m1-result.validator';
 import {
   M1AnalysisResult,
   M1AnalyzeRequest,
   M1RejectedError,
+  M1TagMatch,
   M1TransportError,
   M1UnavailableError,
 } from './m1.types';
@@ -39,6 +40,22 @@ export class M1Client {
     req: M1AnalyzeRequest,
     requestId: string,
   ): Promise<M1AnalysisResult> {
+    return validateM1Result(await this.post('/v1/analyze', req, requestId));
+  }
+
+  /** The closest intent to a tag that an agent wrote. */
+  async matchTag(
+    tag: { name: string; description: string },
+    requestId: string,
+  ): Promise<M1TagMatch> {
+    return validateTagMatch(await this.post('/v1/match-tag', tag, requestId));
+  }
+
+  private async post(
+    path: string,
+    body: object,
+    requestId: string,
+  ): Promise<unknown> {
     if (!this.baseUrl) {
       throw new M1UnavailableError('m1_not_configured');
     }
@@ -53,10 +70,10 @@ export class M1Client {
 
     let response: Response;
     try {
-      response = await fetch(`${this.baseUrl}/v1/analyze`, {
+      response = await fetch(`${this.baseUrl}${path}`, {
         method: 'POST',
         headers,
-        body: JSON.stringify(req),
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (error: unknown) {
@@ -81,14 +98,11 @@ export class M1Client {
       throw new M1UnavailableError('m1_unreachable');
     }
 
-    let parsed: unknown;
     try {
-      parsed = JSON.parse(raw);
+      return JSON.parse(raw);
     } catch {
       throw new M1RejectedError('invalid_response', 'M1 returned invalid JSON');
     }
-
-    return validateM1Result(parsed);
   }
 }
 

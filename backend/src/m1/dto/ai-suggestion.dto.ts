@@ -1,6 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AI_SUGGESTION_FIELDS, M1_PERIODS } from '../m1.types';
-import type { AiSuggestionField, M1Period } from '../m1.types';
+import {
+  AI_SUGGESTION_FIELDS,
+  M1_EXTRACTION_KINDS,
+  M1_PERIODS,
+} from '../m1.types';
+import type {
+  AiSuggestionField,
+  M1ExtractionKind,
+  M1Period,
+} from '../m1.types';
 
 export class AiSuggestionFieldDto {
   @ApiProperty({
@@ -19,6 +27,16 @@ export class AiSuggestionFieldDto {
     description: 'Human-readable label describing the suggestion',
   })
   label!: string;
+
+  @ApiProperty({
+    enum: M1_EXTRACTION_KINDS,
+    description:
+      "explicit: the client's own words. inferred and calculated: for the broker to check first",
+  })
+  extractionKind!: M1ExtractionKind;
+
+  @ApiProperty({ description: "The client's own words", example: 'budget 7' })
+  raw!: string;
 }
 
 export class AiSuggestionDetailDto {

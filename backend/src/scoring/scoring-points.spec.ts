@@ -38,8 +38,8 @@ describe('findPointsProblems', () => {
     ],
     [
       'a fixed intent',
-      (p) => (p.intents.opt_out_or_complaint = 5),
-      'intents.opt_out_or_complaint is not known',
+      (p) => (p.intents.opt_out = 5),
+      'intents.opt_out is not known',
     ],
     [
       'negative details',

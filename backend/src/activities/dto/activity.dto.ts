@@ -5,7 +5,10 @@ import {
   CallOutcome,
   LeadStatus,
   MessageAnalysisStatus,
+  NoteTagStatus,
 } from '@prisma/client';
+import { READY_TAG_CODES } from '../../scoring/note-tags';
+import type { ReadyTag } from '../../scoring/note-tags';
 
 export class ActivityUserSummaryDto {
   @ApiProperty({ description: 'User unique identifier (CUID)' })
@@ -35,6 +38,31 @@ export class ActivityLeadSummaryDto {
     description: 'Timestamp when next follow-up is due, or null',
   })
   nextFollowUpAt!: Date | null;
+}
+
+export class ActivityTagDto {
+  @ApiProperty({
+    enum: READY_TAG_CODES,
+    nullable: true,
+    description: "A ready-made tag, or null for one of the team's own",
+  })
+  code!: ReadyTag | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  id!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "The name of the team's own tag",
+  })
+  name!: string | null;
+
+  @ApiProperty({
+    enum: NoteTagStatus,
+    description: 'Only an ACTIVE tag moves the score',
+  })
+  status!: NoteTagStatus;
 }
 
 export class ActivityDto {
@@ -117,6 +145,18 @@ export class ActivityDto {
     description: 'New owner for LEAD_REASSIGNED / LEAD_WITHDRAWN activities',
   })
   toUser?: ActivityUserSummaryDto | null;
+
+  @ApiPropertyOptional({
+    type: () => ActivityTagDto,
+    description: 'What a tagged NOTE says about the client',
+  })
+  tag?: ActivityTagDto;
+
+  @ApiPropertyOptional({
+    type: Date,
+    description: 'When a NOTE was undone. It no longer moves the score',
+  })
+  undoneAt?: Date;
 }
 
 export class AiAnalysisSummaryDto {

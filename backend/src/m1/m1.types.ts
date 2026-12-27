@@ -4,7 +4,9 @@ export const M1_CONTEXT_LIMIT = 8;
 export const M1_MAX_ATTEMPTS = 3;
 // A claimed attempt untouched this long is abandoned (well past the 30 s max timeout)
 export const M1_STALE_CLAIM_MS = 5 * 60_000;
-export const SUGGESTION_CONFIDENCE_FLOOR = 0.8;
+// Below this a value is not trusted, such as a price of 5 thousand. From 0.6 to 0.8 the broker sees it as
+// a value to check
+export const SUGGESTION_CONFIDENCE_FLOOR = 0.6;
 export const MIN_BUDGET_SUGGESTION_EGP = 100_000;
 
 export const AI_SUGGESTION_FIELDS = [
@@ -15,7 +17,8 @@ export const AI_SUGGESTION_FIELDS = [
 
 export type AiSuggestionField = (typeof AI_SUGGESTION_FIELDS)[number];
 
-// Same list as ml/m1-fastapi/app/schemas.py. Stored readings use these names: add, never rename
+// Same list as ml/m1-fastapi/app/schemas.py. Stored readings use these names, so a new name for an old
+// intent needs a migration, like 20261227010000_note_tags_and_complaints
 export const M1_INTENTS = [
   'price_inquiry',
   'availability',
@@ -36,7 +39,8 @@ export const M1_INTENTS = [
   'timeline_postponement',
   'passive_brush_off',
   'not_interested',
-  'opt_out_or_complaint',
+  'opt_out',
+  'broker_complaint',
   'wrong_number_or_invalid',
   'sell_or_trade_in',
   'listing_forward',
@@ -65,6 +69,10 @@ export const M1_SLOT_NAMES = [
   'bathrooms',
   'plan_years',
   'purpose',
+  'outdoor_area_m2',
+  'price_per_m2',
+  'resale_over',
+  'excluded',
 ] as const;
 
 export type M1SlotName = (typeof M1_SLOT_NAMES)[number];
@@ -78,6 +86,26 @@ export const M1_PERIODS = [
 ] as const;
 
 export type M1Period = (typeof M1_PERIODS)[number];
+
+/** In the client's words, from what they imply, or worked out from their words by a rule. */
+export const M1_EXTRACTION_KINDS = [
+  'explicit',
+  'inferred',
+  'calculated',
+] as const;
+
+export type M1ExtractionKind = (typeof M1_EXTRACTION_KINDS)[number];
+
+/** Why a value is not the client's own words. */
+export const M1_REASONS = [
+  'shorthand',
+  'implied_wish',
+  'location_of_project',
+  'relative_date',
+  'months_to_years',
+] as const;
+
+export type M1Reason = (typeof M1_REASONS)[number];
 
 export interface M1ContextMessage {
   role: 'client' | 'broker';
@@ -97,7 +125,8 @@ export interface M1AnalyzeRequest {
 
 export interface M1Range {
   min: number;
-  max: number;
+  /** null in "4+ bedrooms". */
+  max: number | null;
 }
 
 export interface M1Slot {
@@ -107,8 +136,18 @@ export interface M1Slot {
   unit: string | null;
   // Missing in readings from before 2026-12-25, and in every other slot
   period?: M1Period;
+  /** What an "excluded" slot refuses, such as "location". */
+  kind?: M1SlotName;
+  // Missing in readings from before 2026-12-27, which were all explicit
+  extraction_kind?: M1ExtractionKind;
+  reason?: M1Reason;
   confidence: number;
   source: string;
+}
+
+export interface M1TagMatch {
+  intent: M1Intent | null;
+  sure: boolean;
 }
 
 export interface M1AnalysisResult {

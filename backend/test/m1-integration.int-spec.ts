@@ -579,6 +579,7 @@ describe('M1 Message Understanding Integration (Integration)', () => {
         raw: '90 ألف',
         confidence: 0.9,
         needsReview: false,
+        extractionKind: 'explicit',
         at: res.body.occurredAt,
         activityId: res.body.id,
       },

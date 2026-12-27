@@ -3,6 +3,7 @@ import {
   ActivityDirection,
   ActivityType,
   MessageAnalysisStatus,
+  NotificationType,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -288,22 +289,28 @@ export class MessageAnalysisService {
       return this.handleFailure(brokerageId, analysisId, attempt, error);
     }
 
-    const saved = await this.finishAttempt(brokerageId, analysisId, attempt, {
-      status: MessageAnalysisStatus.DONE,
-      lastError: null,
-      traceId: result.trace_id,
-      intents: result.intents,
-      intentScores: result.intent_scores as Prisma.InputJsonValue,
-      slots: result.slots as unknown as Prisma.InputJsonValue,
-      abstained: result.abstained,
-      abstainReason: result.abstain_reason,
-      warnings: result.warnings,
-      modelVersion: result.model_version,
-      normalizerVersion: result.normalizer_version,
-      calibrationVersion: result.calibration_version,
-      intentProvider: result.intent_provider,
-      intentProviderVersion: result.intent_provider_version,
-    });
+    const saved = await this.finishAttempt(
+      brokerageId,
+      analysisId,
+      attempt,
+      {
+        status: MessageAnalysisStatus.DONE,
+        lastError: null,
+        traceId: result.trace_id,
+        intents: result.intents,
+        intentScores: result.intent_scores as Prisma.InputJsonValue,
+        slots: result.slots as unknown as Prisma.InputJsonValue,
+        abstained: result.abstained,
+        abstainReason: result.abstain_reason,
+        warnings: result.warnings,
+        modelVersion: result.model_version,
+        normalizerVersion: result.normalizer_version,
+        calibrationVersion: result.calibration_version,
+        intentProvider: result.intent_provider,
+        intentProviderVersion: result.intent_provider_version,
+      },
+      !result.abstained && result.intents.includes('broker_complaint'),
+    );
     this.logger.log(
       `M1 analysis ${saved ? 'DONE' : 'ignored as stale'} analysisId=${analysisId} traceId=${result.trace_id} abstained=${result.abstained}`,
     );
@@ -372,19 +379,70 @@ export class MessageAnalysisService {
     analysisId: string,
     attempt: number,
     data: Prisma.MessageAnalysisUpdateManyMutationInput,
+    hasComplaint = false,
   ): Promise<boolean> {
     const { count } = await this.prisma.tenantTransactionFor(
       brokerageId,
-      (tx) =>
-        tx.messageAnalysis.updateMany({
+      async (tx) => {
+        const updated = await tx.messageAnalysis.updateMany({
           where: {
             id: analysisId,
             status: MessageAnalysisStatus.PENDING,
             attempts: attempt,
           },
           data,
-        }),
+        });
+        if (updated.count > 0 && hasComplaint) {
+          await this.alertTeamLeader(tx, brokerageId, analysisId);
+        }
+        return updated;
+      },
     );
     return count > 0;
+  }
+
+  /** A complaint about a broker goes to their team leader, once per message. */
+  private async alertTeamLeader(
+    tx: Prisma.TransactionClient,
+    brokerageId: string,
+    analysisId: string,
+  ): Promise<void> {
+    const { activityId, lead } = await tx.messageAnalysis.findUniqueOrThrow({
+      where: { id: analysisId },
+      select: {
+        activityId: true,
+        lead: {
+          select: {
+            id: true,
+            fullName: true,
+            assignedToId: true,
+            assignedTo: {
+              select: {
+                fullName: true,
+                team: { select: { leaderId: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    const leaderId = lead.assignedTo?.team?.leaderId;
+    if (!leaderId || leaderId === lead.assignedToId) {
+      return;
+    }
+    await tx.notification.createMany({
+      data: [
+        {
+          brokerageId,
+          userId: leaderId,
+          type: NotificationType.BROKER_COMPLAINT,
+          title: 'A client may have complained',
+          body: `${lead.fullName} about ${lead.assignedTo?.fullName}`,
+          leadId: lead.id,
+          dedupeKey: `broker-complaint:${activityId}`,
+        },
+      ],
+      skipDuplicates: true,
+    });
   }
 }

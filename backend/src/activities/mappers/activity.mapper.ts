@@ -4,8 +4,10 @@ import {
   ActivityType,
   CallOutcome,
   LeadStatus,
+  NoteTagStatus,
   Prisma,
 } from '@prisma/client';
+import type { ReadyTag } from '../../scoring/note-tags';
 import {
   ActivityDto,
   ActivityLeadSummaryDto,
@@ -39,6 +41,9 @@ export interface ActivityPrismaEntity {
     id: string;
     fullName: string;
   } | null;
+  readyTag?: string | null;
+  noteTag?: { id: string; name: string; status: NoteTagStatus } | null;
+  undoneAt?: Date | null;
 }
 
 /** Relations loaded for every activity returned as an ActivityDto. */
@@ -46,6 +51,7 @@ export const ACTIVITY_INCLUDE = {
   user: { select: { id: true, fullName: true } },
   fromUser: { select: { id: true, fullName: true } },
   toUser: { select: { id: true, fullName: true } },
+  noteTag: { select: { id: true, name: true, status: true } },
 } satisfies Prisma.ActivityInclude;
 
 @Injectable()
@@ -82,6 +88,8 @@ export class ActivityMapper {
             },
           }
         : {}),
+      ...tagOf(activity),
+      ...(activity.undoneAt ? { undoneAt: activity.undoneAt } : {}),
     };
   }
 
@@ -92,4 +100,21 @@ export class ActivityMapper {
   ): CreateActivityResponseDto {
     return Object.assign(this.toDto(activity), { lead, aiAnalysis });
   }
+}
+
+function tagOf({
+  readyTag,
+  noteTag,
+}: ActivityPrismaEntity): Pick<ActivityDto, 'tag'> {
+  if (readyTag) {
+    return {
+      tag: {
+        code: readyTag as ReadyTag,
+        id: null,
+        name: null,
+        status: NoteTagStatus.ACTIVE,
+      },
+    };
+  }
+  return noteTag ? { tag: { code: null, ...noteTag } } : {};
 }

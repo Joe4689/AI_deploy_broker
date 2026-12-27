@@ -48,6 +48,9 @@ enum PropertyType {
   CHALET
   OFFICE
   RETAIL
+  STUDIO
+  CLINIC
+  FNB
   OTHER
 }
 
@@ -174,6 +177,7 @@ model Brokerage {
   scoringRuns ScoringRun[]
   leadScores LeadScore[]
   scoringRules ScoringRules[]
+  noteTags NoteTag[]
   teamTargets TeamTarget[]
   brokerTargets BrokerTarget[]
   oneOnOnes OneOnOne[]
@@ -197,6 +201,7 @@ model Team {
   members     User[]    @relation("TeamMembers")
   targets     TeamTarget[]
   scoringRules ScoringRules[]
+  noteTags    NoteTag[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -242,6 +247,9 @@ model User {
   aiFeedbacks              AiFeedback[]
   startedScoringRuns       ScoringRun[]
   savedScoringRules        ScoringRules[]
+  undoneNotes              Activity[]           @relation("UndoneNotes")
+  createdNoteTags          NoteTag[]            @relation("CreatedNoteTags")
+  reviewedNoteTags         NoteTag[]            @relation("ReviewedNoteTags")
   failedLoginCount Int            @default(0)
   lockedUntil      DateTime?
   passwordChangedAt DateTime?
@@ -342,6 +350,13 @@ model Activity {
   messageAnalysis MessageAnalysis?
   coachingReviewComments CoachingReviewComment[]
   aiFeedbacks     AiFeedback[]
+  // What an agent's note says about the client: a ready-made tag (src/scoring/note-tags.ts) or one of the team's own
+  readyTag        String?
+  noteTagId       String?
+  noteTag         NoteTag?     @relation(fields: [noteTagId], references: [id], onDelete: SetNull)
+  undoneAt        DateTime?
+  undoneById      String?
+  undoneBy        User?        @relation("UndoneNotes", fields: [undoneById], references: [id], onDelete: SetNull)
 
   @@index([brokerageId, leadId, occurredAt])
   @@index([brokerageId, fromUserId, occurredAt])
@@ -611,6 +626,15 @@ enum NotificationType {
   COACHING_ITEM_DONE
   NUDGE
   ONE_ON_ONE_PLANNED
+  BROKER_COMPLAINT
+  NOTE_TAG_WAITING
+}
+
+enum NoteTagStatus {
+  ACTIVE
+  WAITING
+  REJECTED
+  REMOVED
 }
 
 enum CoachingReviewReason {
@@ -811,6 +835,37 @@ model ScoringRules {
 
   @@unique([teamId, version])
   @@map("scoring_rules")
+}
+
+// A tag that a team wrote for its notes. It takes its points from an intent, or has its own, which count only
+// once the team leader approves them. Migration 20261227010000_note_tags_and_complaints adds two constraints:
+//   note_tags_one_source: never an intent and own points together, and own points from -20 to 20
+//   note_tags_team_name: one live tag per name in a team, ignoring case
+model NoteTag {
+  id              String        @id @default(cuid())
+  brokerageId     String
+  brokerage       Brokerage     @relation(fields: [brokerageId], references: [id])
+  teamId          String
+  team            Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  name            String
+  description     String
+  intent          String?
+  points          Int?
+  reason          String?
+  // What the AI matched, so that the leader can compare it with the agent's own points
+  suggestedIntent String?
+  status          NoteTagStatus
+  createdById     String?
+  createdBy       User?         @relation("CreatedNoteTags", fields: [createdById], references: [id], onDelete: SetNull)
+  reviewedById    String?
+  reviewedBy      User?         @relation("ReviewedNoteTags", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  notes           Activity[]
+
+  @@index([brokerageId, teamId, status])
+  @@map("note_tags")
 }
 
 model TeamTarget {

@@ -3,16 +3,20 @@ import {
   ActivityDirection,
   ActivityType,
   MessageAnalysisStatus,
+  NoteTagStatus,
   Prisma,
   ScoringRun,
 } from '@prisma/client';
-import { M1Intent, M1Slot } from '../m1/m1.types';
+import { M1Intent, SUGGESTION_CONFIDENCE_FLOOR } from '../m1/m1.types';
+import { parseStoredSlots } from '../m1/stored-slots';
 import { PrismaService } from '../prisma/prisma.service';
+import { isPointsIntent, READY_TAGS, ReadyTag } from './note-tags';
 import {
   ClientMessage,
   RULES_VERSION,
   scoreLead,
   ScoreInput,
+  TaggedNote,
 } from './score-lead';
 import { THESIS_POINTS } from './scoring-points';
 import { ScoringRulesService, TeamRules } from './scoring-rules.service';
@@ -24,20 +28,50 @@ const SCORING_SELECT = {
   id: true,
   assignedTo: { select: { teamId: true, ledTeam: { select: { id: true } } } },
   activities: {
-    where: { type: ActivityType.WHATSAPP, content: { not: null } },
+    where: {
+      OR: [
+        { type: ActivityType.WHATSAPP, content: { not: null } },
+        {
+          type: ActivityType.NOTE,
+          undoneAt: null,
+          OR: [{ readyTag: { not: null } }, { noteTagId: { not: null } }],
+        },
+      ],
+    },
     orderBy: [{ occurredAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     select: {
       id: true,
+      type: true,
       direction: true,
       occurredAt: true,
+      readyTag: true,
+      noteTag: {
+        select: {
+          id: true,
+          name: true,
+          intent: true,
+          points: true,
+          status: true,
+        },
+      },
+      user: { select: { fullName: true } },
       messageAnalysis: {
-        select: { status: true, abstained: true, intents: true, slots: true },
+        select: {
+          status: true,
+          abstained: true,
+          abstainReason: true,
+          intents: true,
+          slots: true,
+        },
       },
     },
   },
 } satisfies Prisma.LeadSelect;
 
 type LeadToScore = Prisma.LeadGetPayload<{ select: typeof SCORING_SELECT }>;
+type ScoredActivity = LeadToScore['activities'][number];
+
+const isMessage = ({ type }: ScoredActivity) => type === ActivityType.WHATSAPP;
 
 @Injectable()
 export class LeadScoresService {
@@ -127,6 +161,9 @@ function toScoreRow(
     clientMessages: lead.activities
       .filter(({ direction }) => direction === ActivityDirection.INBOUND)
       .map(toClientMessage),
+    notes: lead.activities
+      .filter((activity) => !isMessage(activity))
+      .flatMap(toTaggedNote),
     brokerMessageBeforeLatest: findBrokerMessageBeforeLatest(lead),
     points: rules?.points ?? THESIS_POINTS,
     now,
@@ -147,6 +184,10 @@ function toScoreRow(
       })),
       brokerMessageBeforeLatest:
         input.brokerMessageBeforeLatest?.toISOString() ?? null,
+      notes: input.notes.map(({ by: _by, ...note }) => ({
+        ...note,
+        at: note.at.toISOString(),
+      })),
     } as unknown as Prisma.InputJsonValue,
     rulesVersion: RULES_VERSION,
     rulesId: rules?.id ?? null,
@@ -158,11 +199,17 @@ function toClientMessage({
   id,
   occurredAt,
   messageAnalysis,
-}: LeadToScore['activities'][number]): ClientMessage {
+}: ScoredActivity): ClientMessage {
+  const slots = parseStoredSlots(messageAnalysis?.slots ?? null).filter(
+    ({ confidence }) => confidence >= SUGGESTION_CONFIDENCE_FLOOR,
+  );
+  // "3 bedrooms in Zayed" says what the client wants, even when no intent was clear enough
+  const hasOnlyDetails =
+    messageAnalysis?.abstainReason === 'no_intent_above_threshold' &&
+    slots.length > 0;
   const isReadable =
     messageAnalysis?.status === MessageAnalysisStatus.DONE &&
-    !messageAnalysis.abstained;
-  const slots = (messageAnalysis?.slots ?? []) as unknown as M1Slot[];
+    (!messageAnalysis.abstained || hasOnlyDetails);
   return {
     activityId: id,
     at: occurredAt,
@@ -171,9 +218,35 @@ function toClientMessage({
   };
 }
 
-function findBrokerMessageBeforeLatest({
-  activities,
-}: LeadToScore): Date | null {
+function toTaggedNote({
+  id,
+  occurredAt,
+  readyTag,
+  noteTag,
+  user,
+}: ScoredActivity): TaggedNote[] {
+  const note = { activityId: id, at: occurredAt, by: user.fullName };
+  if (readyTag !== null && readyTag in READY_TAGS) {
+    const intent = READY_TAGS[readyTag as ReadyTag];
+    return [{ ...note, tagKey: readyTag, tagName: null, intent, points: null }];
+  }
+  // A tag that waits, or was rejected or removed, leaves its notes with 0 points
+  if (noteTag?.status !== NoteTagStatus.ACTIVE) {
+    return [];
+  }
+  return [
+    {
+      ...note,
+      tagKey: noteTag.id,
+      tagName: noteTag.name,
+      intent: isPointsIntent(noteTag.intent) ? noteTag.intent : null,
+      points: noteTag.points,
+    },
+  ];
+}
+
+function findBrokerMessageBeforeLatest(lead: LeadToScore): Date | null {
+  const activities = lead.activities.filter(isMessage);
   const latest = activities.findLastIndex(
     ({ direction }) => direction === ActivityDirection.INBOUND,
   );
